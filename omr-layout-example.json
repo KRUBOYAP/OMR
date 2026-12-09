@@ -1,0 +1,11 @@
+{
+  "name": "ตัวอย่าง 5 ตัวเลือก 2 คอลัมน์",
+  "choices": 5,
+  "questionsPerColumn": 25,
+  "columnX": [120, 420],
+  "questionStartY": 365,
+  "rowGap": 26,
+  "choiceGap": 26,
+  "bubbleRadius": 8.2,
+  "studentId": { "startX": 530, "startY": 132, "colGap": 32, "rowGap": 18, "radius": 6.5 }
+}
