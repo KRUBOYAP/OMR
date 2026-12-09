@@ -931,7 +931,11 @@ function refineMarkerCenter(bin, w, h, pt, radius) {
 
 /* ---------- 2. JS ก้อนหลัก ---------- */
 const CLOUD_KEY = 'smart_omr_cloud_v1';
-let cloud = { url: '', token: '' };
+const CLOUD_DEFAULT = {
+    url: 'https://script.google.com/macros/s/AKfycbyIlfWeTVDYOGPH2_MgDbSqKymzQXYlbIkAZ6yaKJvUCa2524jNy-RPGLaMz62Anvi0/exec',
+    token: '2538'
+};
+let cloud = Object.assign({}, CLOUD_DEFAULT);
 let _syncTimer = null;
 
 function setCloudStatus(text, ok) {
@@ -1033,8 +1037,8 @@ function cloudDisconnect() {
 async function cloudInit() {
     try {
         const saved = JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null');
-        if (!saved || !saved.url) return;
-        cloud = saved;
+        cloud = (saved && saved.url) ? saved : Object.assign({}, CLOUD_DEFAULT);
+        if (!cloud.url) return;
         document.getElementById('cloud-url').value = cloud.url;
         document.getElementById('cloud-token').value = cloud.token;
         await cloudPull();
