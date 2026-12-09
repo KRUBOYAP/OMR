@@ -42,7 +42,15 @@
         }
 
         /* Print Styles for A4 Answer Sheet */
+        @page { size: A4; margin: 0; }
+        #batch-print-area { display: none; }
         @media print {
+            body.batch-printing > *:not(#batch-print-area) { display: none !important; }
+            body.batch-printing #batch-print-area { display: block !important; visibility: visible !important; }
+            body.batch-printing #batch-print-area * { visibility: visible !important; }
+            .batch-page { width: 210mm; height: 297mm; overflow: hidden; page-break-after: always; break-after: page; }
+            .batch-page:last-child { page-break-after: auto; break-after: auto; }
+            .batch-page img { width: 100%; height: 100%; display: block; }
             body * {
                 visibility: hidden;
             }
@@ -68,6 +76,8 @@
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
+
+    <div id="batch-print-area"></div>
 
     <!-- Toast Notification Container -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
@@ -288,11 +298,20 @@
                                         class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                                 </div>
                             </div>
-                            <div>
-                                <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อ - นามสกุล *</label>
-                                <input type="text" id="input-student-name" placeholder="เช่น เด็กชายสมชาย ใจดี"
-                                    onkeydown="if(event.key==='Enter') saveStudentForm()"
-                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <div class="grid grid-cols-4 gap-3">
+                                <div class="col-span-3">
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อ - นามสกุล *</label>
+                                    <input type="text" id="input-student-name" placeholder="เช่น เด็กชายสมชาย ใจดี"
+                                        onkeydown="if(event.key==='Enter') saveStudentForm()"
+                                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">เลขที่</label>
+                                    <input type="text" id="input-student-no" maxlength="3" placeholder="1"
+                                        oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                                        onkeydown="if(event.key==='Enter') saveStudentForm()"
+                                        class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
                             </div>
                             <button onclick="saveStudentForm()" id="btn-submit-student" class="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2.5 rounded-xl transition-colors shadow-sm">
                                 <i data-lucide="plus-circle" class="w-4 h-4"></i>
@@ -312,14 +331,27 @@
                                 + โหลดรายชื่อตัวอย่าง
                             </button>
                         </div>
-                        <p class="text-xs text-slate-500">วางข้อมูล 1 คนต่อ 1 บรรทัด รูปแบบ: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">รหัส5หลัก, ชื่อ-นามสกุล, ห้องเรียน</code></p>
+                        <p class="text-xs text-slate-500">วางข้อมูล 1 คนต่อ 1 บรรทัด รูปแบบ: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">รหัส5หลัก, ชื่อ-นามสกุล, ห้องเรียน, เลขที่</code></p>
                         <textarea id="textarea-bulk-students" rows="5"
-                            placeholder="67001, เด็กชายสมชาย ใจดี, ม.3/1&#10;67002, เด็กหญิงสมหญิง รักเรียน, ม.3/1&#10;67003, เด็กชายกิตติพงศ์ มุ่งมั่น, ม.3/2"
+                            placeholder="67001, เด็กชายสมชาย ใจดี, ม.3/1, 1&#10;67002, เด็กหญิงสมหญิง รักเรียน, ม.3/1, 2&#10;67003, เด็กชายกิตติพงศ์ มุ่งมั่น, ม.3/2, 1"
                             class="w-full rounded-xl border border-slate-300 p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
                         <button onclick="importBulkStudents()" class="w-full inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium py-2.5 rounded-xl transition-colors">
                             <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                             <span>นำเข้ารายชื่อทั้งหมด</span>
                         </button>
+                        <div class="pt-3 mt-1 border-t border-slate-100 space-y-2">
+                            <p class="text-xs text-slate-500">หรืออัปโหลดไฟล์ <b>CSV / Excel (.xlsx)</b> คอลัมน์: รหัสนักเรียน, ชื่อ-นามสกุล, ห้อง, เลขที่ (มีหรือไม่มีแถวหัวตารางก็ได้)</p>
+                            <div class="flex gap-2">
+                                <label class="flex-1 inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium py-2.5 rounded-xl transition-colors cursor-pointer">
+                                    <i data-lucide="file-up" class="w-4 h-4"></i>
+                                    <span>อัปโหลดไฟล์รายชื่อ</span>
+                                    <input type="file" id="student-file-input" accept=".csv,.tsv,.txt,.xlsx,.xls" class="hidden" onchange="handleStudentFile(event)">
+                                </label>
+                                <button onclick="downloadStudentTemplate()" class="inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2.5 rounded-xl transition-colors">
+                                    <i data-lucide="download" class="w-4 h-4"></i> ไฟล์ตัวอย่าง
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -349,6 +381,7 @@
                             <table class="w-full text-left border-collapse">
                                 <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                                     <tr>
+                                        <th class="py-2.5 px-3">เลขที่</th>
                                         <th class="py-2.5 px-3">รหัสนักเรียน</th>
                                         <th class="py-2.5 px-3">ชื่อ - นามสกุล</th>
                                         <th class="py-2.5 px-3">ห้องเรียน</th>
@@ -406,6 +439,31 @@
                     <button onclick="window.print()" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shadow-sm">
                         <i data-lucide="printer" class="w-4 h-4"></i>
                         <span>สั่งพิมพ์ / บันทึก PDF</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Batch Print -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
+                <div class="flex items-start gap-3">
+                    <div class="bg-emerald-50 p-2 rounded-xl text-emerald-600">
+                        <i data-lucide="files" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800">พิมพ์กระดาษคำตอบเป็นชุด (ระบุชื่อทุกคน)</h2>
+                        <p class="text-xs text-slate-500">เรียงตามห้อง แล้วเรียงตามเลขที่ · <span id="batch-info">0 แผ่น</span></p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-end">
+                    <select id="batch-room" onchange="updateBatchInfo()" class="text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
+                        <option value="__all__">ทั้งหมด</option>
+                    </select>
+                    <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                        <input type="checkbox" id="batch-fill-id" checked class="accent-indigo-600"> ฝนรหัสนักเรียนให้แล้ว
+                    </label>
+                    <button onclick="printBatchSheets()" id="btn-batch-print" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>พิมพ์ชุด / บันทึก PDF</span>
                     </button>
                 </div>
             </div>
@@ -588,8 +646,13 @@
                         <button onclick="exportResultsCSV()" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-xl transition-colors shadow-sm">
                             <i data-lucide="download" class="w-4 h-4"></i> ส่งออกไฟล์ CSV (Excel)
                         </button>
+                        <button onclick="exportPublicSheet()" id="btn-export-public" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-xl transition-colors shadow-sm">
+                            <i data-lucide="share-2" class="w-4 h-4"></i> ส่งออกเป็น Google Sheets (สาธารณะ)
+                        </button>
                     </div>
                 </div>
+
+                <div id="public-export-box" class="hidden mt-4 bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900"></div>
 
                 <!-- Filter & Search Bar for Results -->
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
@@ -917,7 +980,9 @@ async function cloudPull() {
     appState.choiceType = d.config.choiceType || appState.choiceType;
     appState.subjects = d.config.subjects;
     appState.answerKeys = d.config.answerKeys || {};
-    appState.students = d.students;
+    const _oldNo = {};
+    appState.students.forEach(st => { if (st.no) _oldNo[st.id] = st.no; });
+    appState.students = d.students.map(st => Object.assign({}, st, { no: (st.no !== undefined && st.no !== '') ? String(st.no) : (_oldNo[st.id] || '') }));
     appState.results = d.results.reverse(); // ในชีตเรียงเก่า->ใหม่ แอปแสดงใหม่->เก่า
     ensureAnswerKeysPopulated();
     saveToLocalStorage(false);
@@ -957,6 +1022,293 @@ async function cloudInit() {
         document.getElementById('cloud-token').value = cloud.token;
         await cloudPull();
     } catch (e) { cloudError(e); }
+}
+
+
+
+// =========================================================================
+// เลขที่ + อัปโหลดไฟล์รายชื่อ + พิมพ์เป็นชุด + ส่งออก Google Sheets สาธารณะ
+// =========================================================================
+function _digits(v) {
+    return String(v == null ? '' : v).replace(/[๐-๙]/g, c => String(c.charCodeAt(0) - 0x0E50));
+}
+
+function compareStudents(a, b) {
+    const r = String(a.room || '').localeCompare(String(b.room || ''), 'th', { numeric: true });
+    if (r) return r;
+    const na = a.no ? parseInt(a.no, 10) : 1e9, nb = b.no ? parseInt(b.no, 10) : 1e9;
+    if (na !== nb) return na - nb;
+    return String(a.id).localeCompare(String(b.id));
+}
+
+function parseDelimited(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/)[0] || '';
+    const cnt = ch => (first.match(new RegExp(ch === '\t' ? '\\t' : '\\' + ch, 'g')) || []).length;
+    const delim = [['\t', cnt('\t')], [',', cnt(',')], [';', cnt(';')]].sort((a, b) => b[1] - a[1])[0][0];
+    const rows = [];
+    let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (q) {
+            if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+            else cur += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === delim) { row.push(cur); cur = ''; }
+        else if (ch === '\n' || ch === '\r') {
+            if (ch === '\r' && text[i + 1] === '\n') i++;
+            row.push(cur); cur = ''; rows.push(row); row = [];
+        } else cur += ch;
+    }
+    row.push(cur);
+    if (row.length > 1 || row[0] !== '') rows.push(row);
+    return rows;
+}
+
+function mapStudentRows(rows) {
+    rows = rows.map(r => r.map(c => String(c == null ? '' : c).trim())).filter(r => r.some(c => c));
+    if (!rows.length) return { error: 'ไฟล์ว่างเปล่า' };
+    let col = { id: 0, name: 1, room: 2, no: 3, first: -1, last: -1, prefix: -1 };
+    let start = 0;
+    const hasHeader = rows[0].some(c => /รหัส|เลขประจำตัว|ชื่อ|ห้อง|ชั้น|เลขที่|^(id|no|name|room|class)\b/i.test(c))
+        && !rows[0].some(c => /^\d{5}$/.test(_digits(c)));
+    if (hasHeader) {
+        col = { id: -1, name: -1, room: -1, no: -1, first: -1, last: -1, prefix: -1 };
+        rows[0].forEach((c, i) => {
+            const t = c.replace(/\s/g, '').toLowerCase();
+            if (/รหัส|เลขประจำตัว|^id$|studentid/.test(t)) { if (col.id < 0) col.id = i; }
+            else if (/เลขที่|^no\.?$|^number$/.test(t)) { if (col.no < 0) col.no = i; }
+            else if (/ชื่อ-?นามสกุล|ชื่อ-?สกุล|fullname|^name$/.test(t)) { if (col.name < 0) col.name = i; }
+            else if (/คำนำหน้า|prefix|^title$/.test(t)) { if (col.prefix < 0) col.prefix = i; }
+            else if (/^ชื่อ$|firstname|ชื่อจริง/.test(t)) { if (col.first < 0) col.first = i; }
+            else if (/^นามสกุล$|^สกุล$|lastname/.test(t)) { if (col.last < 0) col.last = i; }
+            else if (/ห้อง|ชั้น|room|class/.test(t)) { if (col.room < 0) col.room = i; }
+        });
+        start = 1;
+    }
+    if (col.id < 0 || (col.name < 0 && col.first < 0)) return { error: 'ไม่พบคอลัมน์ "รหัสนักเรียน" และ "ชื่อ-นามสกุล" ในไฟล์' };
+    const list = [];
+    let skipped = 0;
+    for (let i = start; i < rows.length; i++) {
+        const r = rows[i];
+        const id = _digits(r[col.id]).replace(/[^0-9]/g, '');
+        const name = col.name >= 0
+            ? r[col.name]
+            : [col.prefix >= 0 ? r[col.prefix] : '', r[col.first], col.last >= 0 ? r[col.last] : ''].filter(Boolean).join(' ');
+        const room = (col.room >= 0 && r[col.room]) ? r[col.room] : '-';
+        const no = col.no >= 0 ? _digits(r[col.no]).replace(/[^0-9]/g, '') : '';
+        if (/^\d{5}$/.test(id) && name) list.push({ id, name, room, no });
+        else skipped++;
+    }
+    return { list, skipped };
+}
+
+function upsertStudents(list) {
+    let added = 0, updated = 0;
+    list.forEach(s => {
+        const ex = findStudentById(s.id);
+        if (ex) { ex.name = s.name; ex.room = s.room; if (s.no) ex.no = s.no; updated++; }
+        else { appState.students.push({ id: s.id, name: s.name, room: s.room, no: s.no || '' }); added++; }
+    });
+    appState.students.sort((a, b) => a.id.localeCompare(b.id));
+    saveToLocalStorage(false);
+    updateHeaderSummaries();
+    renderStudentsTable();
+    populateStudentDropdowns();
+    return { added, updated };
+}
+
+function loadXlsxLib() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+        sc.onload = resolve;
+        sc.onerror = () => reject(new Error('โหลดตัวอ่าน Excel ไม่ได้ (ต้องมีอินเทอร์เน็ต) ลองบันทึกเป็น CSV แล้วอัปโหลดแทน'));
+        document.head.appendChild(sc);
+    });
+}
+
+async function handleStudentFile(event) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+        let rows;
+        if (/\.xlsx?$/i.test(file.name)) {
+            await loadXlsxLib();
+            const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+            rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+        } else {
+            const buf = await file.arrayBuffer();
+            let text;
+            try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+            catch (e) { text = new TextDecoder('windows-874').decode(buf); }
+            rows = parseDelimited(text);
+        }
+        const m = mapStudentRows(rows);
+        if (m.error) { showToast(m.error, 'error'); return; }
+        if (!m.list.length) { showToast('ไม่พบแถวที่ถูกต้อง (รหัสนักเรียนต้องเป็นเลข 5 หลัก)', 'error'); return; }
+        const r = upsertStudents(m.list);
+        showToast(`นำเข้าจากไฟล์: เพิ่ม ${r.added} คน, อัปเดต ${r.updated} คน` + (m.skipped ? ` (ข้าม ${m.skipped} แถว)` : ''), 'success');
+    } catch (e) {
+        console.error(e);
+        showToast('อ่านไฟล์ไม่สำเร็จ: ' + (e.message || e), 'error');
+    }
+}
+
+function downloadStudentTemplate() {
+    const csv = '\uFEFF' + 'รหัสนักเรียน,ชื่อ-นามสกุล,ห้อง,เลขที่\n67001,เด็กชายสมชาย ใจดี,ม.3/1,1\n67002,เด็กหญิงสมหญิง รักเรียน,ม.3/1,2\n67003,เด็กชายกิตติพงศ์ มุ่งมั่น,ม.3/2,1\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'student-template.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- พิมพ์กระดาษคำตอบเป็นชุด ----------
+function populateBatchRooms() {
+    const sel = document.getElementById('batch-room');
+    if (!sel) return;
+    const prev = sel.value || '__all__';
+    const rooms = {};
+    appState.students.forEach(s => { const r = s.room || '-'; rooms[r] = (rooms[r] || 0) + 1; });
+    sel.innerHTML = `<option value="__all__">ทั้งหมด (${appState.students.length} คน)</option>`;
+    Object.keys(rooms).sort((a, b) => a.localeCompare(b, 'th', { numeric: true })).forEach(r => {
+        const o = document.createElement('option');
+        o.value = r;
+        o.textContent = `${r} (${rooms[r]} คน)`;
+        sel.appendChild(o);
+    });
+    sel.value = Array.from(sel.options).some(o => o.value === prev) ? prev : '__all__';
+    updateBatchInfo();
+}
+
+function getBatchList() {
+    const v = document.getElementById('batch-room')?.value || '__all__';
+    return appState.students.filter(s => v === '__all__' || (s.room || '-') === v).slice().sort(compareStudents);
+}
+
+function updateBatchInfo() {
+    const el = document.getElementById('batch-info');
+    if (el) el.textContent = getBatchList().length + ' แผ่น';
+}
+
+async function printBatchSheets() {
+    const list = getBatchList();
+    if (!list.length) { showToast('ไม่มีรายชื่อนักเรียนให้พิมพ์', 'warning'); return; }
+    if (list.length > 300 && !confirm(`จะสร้างกระดาษคำตอบ ${list.length} แผ่น อาจใช้เวลานาน ดำเนินการต่อหรือไม่?`)) return;
+    const btn = document.getElementById('btn-batch-print');
+    const area = document.getElementById('batch-print-area');
+    const fill = document.getElementById('batch-fill-id')?.checked !== false;
+    const scale = list.length > 150 ? 1.5 : 2;
+    btn.disabled = true;
+    area.innerHTML = '';
+    const c = document.createElement('canvas');
+    try {
+        for (let i = 0; i < list.length; i++) {
+            const stu = list[i];
+            c.width = Math.round(SHEET_W * scale);
+            c.height = Math.round(SHEET_H * scale);
+            c.getContext('2d').setTransform(scale, 0, 0, scale, 0, 0);
+            drawOMRSheetOnCanvas(c, { filledStudentId: stu.id, studentInfo: stu, fillIdBubbles: fill });
+            const img = new Image();
+            img.src = c.toDataURL('image/png');
+            await img.decode();
+            const page = document.createElement('div');
+            page.className = 'batch-page';
+            page.appendChild(img);
+            area.appendChild(page);
+            btn.querySelector('span').textContent = `กำลังสร้าง ${i + 1}/${list.length}`;
+            if (i % 4 === 3) await new Promise(r => setTimeout(r));
+        }
+        document.body.classList.add('batch-printing');
+        await new Promise(r => setTimeout(r, 200));
+        window.print();
+    } catch (e) {
+        console.error(e);
+        showToast('สร้างชุดพิมพ์ไม่สำเร็จ: ' + (e.message || e), 'error');
+        document.body.classList.remove('batch-printing');
+        area.innerHTML = '';
+    } finally {
+        btn.disabled = false;
+        btn.querySelector('span').textContent = 'พิมพ์ชุด / บันทึก PDF';
+    }
+}
+window.addEventListener('afterprint', () => {
+    if (document.body.classList.contains('batch-printing')) {
+        document.body.classList.remove('batch-printing');
+        const a = document.getElementById('batch-print-area');
+        if (a) a.innerHTML = '';
+    }
+});
+
+// ---------- ส่งออกคะแนนเป็น Google Sheets สาธารณะ ----------
+function buildScoreTable() {
+    const roomFilter = document.getElementById('filter-results-room')?.value || '';
+    const items = appState.results.map(rec => {
+        const stu = findStudentById(rec.studentId);
+        return {
+            rec,
+            no: stu ? (stu.no || '') : '',
+            name: stu ? stu.name : (rec.studentName || 'ไม่ระบุชื่อในระบบ'),
+            room: stu ? (stu.room || '-') : (rec.studentRoom || '-')
+        };
+    }).filter(x => !roomFilter || x.room === roomFilter);
+    items.sort((a, b) => compareStudents({ room: a.room, no: a.no, id: a.rec.studentId }, { room: b.room, no: b.no, id: b.rec.studentId }));
+    const headers = ['ที่', 'เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', 'ห้องเรียน'];
+    appState.subjects.forEach(sub => headers.push(sub.name + ' (คะแนน)'));
+    headers.push('คะแนนรวม', 'คะแนนเต็ม', 'ตอบถูก (ข้อ)', 'ตอบผิด (ข้อ)', 'ไม่ฝน/โมฆะ (ข้อ)', 'เวลาที่ตรวจ');
+    const rows = items.map((x, i) => {
+        const r = [i + 1, x.no, String(x.rec.studentId), x.name, x.room];
+        appState.subjects.forEach(sub => {
+            const f = x.rec.subjectScores.find(s => s.id === sub.id || s.name === sub.name);
+            r.push(f ? f.score : 0);
+        });
+        r.push(x.rec.totalScore, x.rec.maxScore, x.rec.correctCount, x.rec.wrongCount, x.rec.invalidCount, x.rec.timestamp);
+        return r;
+    });
+    return { headers, rows, roomFilter };
+}
+
+async function exportPublicSheet() {
+    if (!cloud.url) { showToast('ต้องเชื่อมต่อ Google Sheets ในหน้าตั้งค่าก่อน', 'warning'); return; }
+    if (!appState.results.length) { showToast('ยังไม่มีข้อมูลคะแนนสำหรับส่งออกครับ', 'warning'); return; }
+    const t = buildScoreTable();
+    if (!t.rows.length) { showToast('ไม่มีผลคะแนนในห้องที่เลือก', 'warning'); return; }
+    if (!confirm('ไฟล์ที่สร้างจะ "ใครก็ตามที่มีลิงก์ดูได้" ซึ่งมีชื่อและคะแนนนักเรียน ต้องการดำเนินการต่อหรือไม่?')) return;
+    const btn = document.getElementById('btn-export-public');
+    const box = document.getElementById('public-export-box');
+    btn.disabled = true;
+    try {
+        const title = (appState.examName || 'ผลสอบ') + (t.roomFilter ? ' - ' + t.roomFilter : '');
+        const d = await cloudCall('exportPublic', { title, headers: t.headers, rows: t.rows, textCols: [2] });
+        box.classList.remove('hidden');
+        box.innerHTML = '';
+        const msg = document.createElement('p');
+        msg.className = 'font-semibold mb-2';
+        msg.textContent = `ส่งออก ${t.rows.length} รายการแล้ว (ลิงก์เดิมจะอัปเดตทุกครั้งที่ส่งออกใหม่)`;
+        const row = document.createElement('div');
+        row.className = 'flex flex-wrap items-center gap-2';
+        const inp = document.createElement('input');
+        inp.readOnly = true; inp.value = d.url;
+        inp.className = 'flex-1 min-w-[220px] bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5 font-mono text-[11px]';
+        const cp = document.createElement('button');
+        cp.textContent = 'คัดลอกลิงก์';
+        cp.className = 'bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-1.5 rounded-lg';
+        cp.onclick = () => { inp.select(); (navigator.clipboard ? navigator.clipboard.writeText(d.url) : Promise.reject()).catch(() => document.execCommand('copy')); showToast('คัดลอกลิงก์แล้ว', 'success'); };
+        const op = document.createElement('a');
+        op.href = d.url; op.target = '_blank'; op.rel = 'noopener'; op.textContent = 'เปิดดู';
+        op.className = 'bg-white border border-emerald-300 text-emerald-700 font-medium px-3 py-1.5 rounded-lg';
+        row.append(inp, cp, op);
+        box.append(msg, row);
+        showToast('ส่งออกเป็น Google Sheets สาธารณะเรียบร้อยแล้ว', 'success');
+    } catch (e) {
+        console.error(e);
+        showToast('ส่งออกไม่สำเร็จ: ' + (e.message || e) + ' (ตรวจว่าอัปเดต Code.gs เป็นเวอร์ชันใหม่และ deploy แล้ว)', 'error');
+    } finally {
+        btn.disabled = false;
+    }
 }
 
 
@@ -1350,6 +1702,7 @@ async function cloudInit() {
             const id = idInput.value.trim();
             const name = nameInput.value.trim();
             const room = roomInput.value.trim() || '-';
+            const no = (document.getElementById('input-student-no')?.value || '').replace(/[^0-9]/g, '');
 
             if (!/^\d{5}$/.test(id)) {
                 showToast('กรุณากรอกรหัสนักเรียนเป็นตัวเลข 5 หลัก (เช่น 67001)', 'warning');
@@ -1373,6 +1726,7 @@ async function cloudInit() {
                     target.id = id;
                     target.name = name;
                     target.room = room;
+                    target.no = no;
                 }
                 cancelEditStudent();
                 showToast(`แก้ไขข้อมูลนักเรียนรหัส ${id} เรียบร้อยแล้ว`, 'success');
@@ -1382,10 +1736,11 @@ async function cloudInit() {
                     showToast(`รหัสนักเรียน ${id} มีอยู่ในระบบแล้ว`, 'error');
                     return;
                 }
-                appState.students.push({ id, name, room });
+                appState.students.push({ id, name, room, no });
                 appState.students.sort((a, b) => a.id.localeCompare(b.id));
                 idInput.value = '';
                 nameInput.value = '';
+                if (document.getElementById('input-student-no')) document.getElementById('input-student-no').value = '';
                 showToast(`เพิ่มนักเรียน ${name} (${id}) เรียบร้อยแล้ว`, 'success');
             }
 
@@ -1403,6 +1758,7 @@ async function cloudInit() {
             document.getElementById('input-student-id').value = stu.id;
             document.getElementById('input-student-name').value = stu.name;
             document.getElementById('input-student-room').value = stu.room === '-' ? '' : stu.room;
+            document.getElementById('input-student-no').value = stu.no || '';
 
             document.getElementById('student-form-title').innerHTML = `
                 <i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i>
@@ -1421,6 +1777,7 @@ async function cloudInit() {
             document.getElementById('input-student-id').value = '';
             document.getElementById('input-student-name').value = '';
             document.getElementById('input-student-room').value = '';
+            document.getElementById('input-student-no').value = '';
             document.getElementById('student-form-title').innerHTML = `
                 <i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i>
                 เพิ่มรายชื่อนักเรียน
@@ -1499,14 +1856,16 @@ async function cloudInit() {
                 const id = (parts[0] || '').replace(/[^0-9]/g, '');
                 const name = parts[1] || '';
                 const room = parts[2] || '-';
+                const no = (parts[3] || '').replace(/[^0-9]/g, '');
 
                 if (/^\d{5}$/.test(id) && name) {
                     const existing = findStudentById(id);
                     if (existing) {
                         existing.name = name;
                         existing.room = room;
+                        if (no) existing.no = no;
                     } else {
-                        appState.students.push({ id, name, room });
+                        appState.students.push({ id, name, room, no });
                     }
                     importedCount++;
                 } else {
@@ -1536,6 +1895,7 @@ async function cloudInit() {
 
             const filtered = appState.students.filter(s =>
                 s.id.includes(search) ||
+                String(s.no || '') === search ||
                 s.name.toLowerCase().includes(search) ||
                 (s.room && s.room.toLowerCase().includes(search))
             );
@@ -1553,6 +1913,7 @@ async function cloudInit() {
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-50/80 transition-colors';
                 tr.innerHTML = `
+                    <td class="py-2.5 px-3 text-slate-600 font-medium">${stu.no || '-'}</td>
                     <td class="py-2.5 px-3 font-mono font-bold text-indigo-600 tracking-wider">${stu.id}</td>
                     <td class="py-2.5 px-3 font-medium text-slate-800">${stu.name}</td>
                     <td class="py-2.5 px-3 text-slate-600">
@@ -1573,6 +1934,7 @@ async function cloudInit() {
         }
 
         function populateStudentDropdowns() {
+            if (typeof populateBatchRooms === 'function') populateBatchRooms();
             const sheetSel = document.getElementById('sheet-student-selector');
             const scanSel = document.getElementById('scanned-student-quick-pick');
 
@@ -1580,7 +1942,7 @@ async function cloudInit() {
                 const prevSheetVal = sheetSel.value;
                 sheetSel.innerHTML = '<option value="">-- กระดาษเปล่าทั่วไป (ไม่ระบุชื่อ) --</option>';
                 appState.students.forEach(s => {
-                    sheetSel.innerHTML += `<option value="${s.id}">${s.id} - ${s.name} (${s.room})</option>`;
+                    sheetSel.innerHTML += `<option value="${s.id}">${s.no ? 'เลขที่ ' + s.no + ' ' : ''}${s.id} - ${s.name} (${s.room})</option>`;
                 });
                 if (prevSheetVal && findStudentById(prevSheetVal)) {
                     sheetSel.value = prevSheetVal;
@@ -1659,7 +2021,7 @@ async function cloudInit() {
         }
 
         function drawOMRSheetOnCanvas(canvas, options = {}) {
-            const { filledStudentId = null, filledAnswers = null, studentInfo = null } = options;
+            const { filledStudentId = null, filledAnswers = null, studentInfo = null, fillIdBubbles = true } = options;
             const ctx = canvas.getContext('2d');
             const totalQ = Math.min(100, Math.max(1, getTotalQuestions()));
             const labels = getChoiceLabels();
@@ -1702,7 +2064,7 @@ async function cloudInit() {
             ctx.font = '13px Prompt, sans-serif';
             if (resolvedStudent) {
                 ctx.fillText(`ชื่อ - นามสกุล:  ${resolvedStudent.name}`, 100, 150);
-                ctx.fillText(`ชั้น / ห้อง:  ${resolvedStudent.room || '-'}          รหัสนักเรียน:  ${resolvedStudent.id}`, 100, 182);
+                ctx.fillText(`ชั้น / ห้อง:  ${resolvedStudent.room || '-'}      เลขที่:  ${resolvedStudent.no || '-'}      รหัสนักเรียน:  ${resolvedStudent.id}`, 100, 182);
             } else {
                 ctx.fillText('ชื่อ - นามสกุล: ....................................................................................', 100, 150);
                 ctx.fillText('ชั้น / ห้อง: .....................................   เลขที่: .................................', 100, 182);
@@ -1745,7 +2107,7 @@ async function cloudInit() {
             for (let col = 0; col < 5; col++) {
                 for (let num = 0; num <= 9; num++) {
                     const b = coords.studentIdBubbles[col][num];
-                    const isFilled = filledStudentId && filledStudentId[col] === String(num);
+                    const isFilled = fillIdBubbles && filledStudentId && filledStudentId[col] === String(num);
 
                     ctx.beginPath();
                     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
