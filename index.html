@@ -452,86 +452,6 @@
                             <span>อัปโหลดรูปภาพ</span>
                             <input type="file" id="upload-omr-input" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
                         </label>
-
-                        <!-- Live Camera Toggle -->
-                        <button onclick="toggleCamera()" id="btn-toggle-camera" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 active:scale-[0.99] text-white text-sm font-medium px-4 py-3 sm:py-2.5 rounded-xl transition-all">
-                            <i data-lucide="video" class="w-4 h-4"></i>
-                            <span id="btn-toggle-camera-text">เปิดกล้องสด</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Camera Permission Fallback Notice (Shown automatically if getUserMedia is blocked) -->
-                <div id="camera-fallback-notice" class="hidden mt-4 bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
-                    <div class="flex items-start gap-3">
-                        <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
-                        <div class="space-y-1">
-                            <p class="font-semibold">เบราว์เซอร์จำกัดการเปิด "กล้องสด (Live Camera)" อัตโนมัติ</p>
-                            <p class="text-amber-800">กดปุ่ม <span class="font-bold">"ลองเปิดกล้องสดอีกครั้ง"</span> หรือใช้ปุ่มสีเขียว <span class="font-bold">"ถ่ายรูปด้วยกล้องมือถือ"</span> ด้านบนเพื่อถ่ายภาพตรวจข้อสอบได้ทันทีครับ</p>
-                        </div>
-                    </div>
-                    <button onclick="retryAutoCamera()" class="shrink-0 inline-flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-medium px-3.5 py-2 rounded-xl transition-colors">
-                        <i data-lucide="video" class="w-3.5 h-3.5"></i>
-                        <span>ลองเปิดกล้องสดอีกครั้ง</span>
-                    </button>
-                </div>
-
-                <!-- Camera Live View Panel (Auto-opens on Scanner Tab) -->
-                <div id="camera-panel" class="hidden mt-4 bg-slate-950 rounded-2xl p-3 sm:p-4 flex flex-col items-center">
-                    <div class="relative w-full max-w-md aspect-[3/4] bg-black rounded-xl overflow-hidden border-2 border-indigo-500 shadow-xl">
-                        <video id="webcam-video" autoplay playsinline muted class="w-full h-full object-cover block"></video>
-                        
-                        <!-- 4-Corner Fiducial Alignment Guide Overlay -->
-                        <div class="absolute inset-4 pointer-events-none">
-                            <!-- Top-Left Bracket -->
-                            <div id="cam-bracket-tl" class="absolute top-0 left-0 w-9 h-9 border-t-4 border-l-4 border-emerald-400 rounded-tl-md transition-colors"></div>
-                            <!-- Top-Right Bracket -->
-                            <div id="cam-bracket-tr" class="absolute top-0 right-0 w-9 h-9 border-t-4 border-r-4 border-emerald-400 rounded-tr-md transition-colors"></div>
-                            <!-- Bottom-Left Bracket -->
-                            <div id="cam-bracket-bl" class="absolute bottom-0 left-0 w-9 h-9 border-b-4 border-l-4 border-emerald-400 rounded-bl-md transition-colors"></div>
-                            <!-- Bottom-Right Bracket -->
-                            <div id="cam-bracket-br" class="absolute bottom-0 right-0 w-9 h-9 border-b-4 border-r-4 border-emerald-400 rounded-br-md transition-colors"></div>
-                            
-                            <!-- Center Dashed Frame & Hint -->
-                            <div class="w-full h-full border border-dashed border-white/30 rounded-lg flex flex-col justify-between items-center py-2.5">
-                                <div class="flex items-center gap-1.5">
-                                    <span id="camera-mode-badge" class="bg-black/65 backdrop-blur-sm text-emerald-300 text-[11px] font-medium px-3 py-1 rounded-full">
-                                        กล้องหลัง (Rear Camera)
-                                    </span>
-                                    <span id="auto-scan-status-pill" class="hidden bg-indigo-600/90 backdrop-blur-sm text-white text-[11px] font-medium px-2.5 py-1 rounded-full animate-pulse">
-                                        กำลังตรวจจับมุม 4 ด้าน...
-                                    </span>
-                                </div>
-                                <span id="camera-guide-hint" class="bg-black/70 backdrop-blur-sm text-white text-xs font-medium px-3 py-1.5 rounded-full text-center">
-                                    เล็งจุดสี่เหลี่ยมดำ 4 มุมกระดาษให้ตรงกรอบสีเขียว
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Auto-Scan Toggle & Camera Controls -->
-                    <div class="flex items-center justify-between w-full max-w-md mt-3 px-3 py-2 bg-slate-900 rounded-xl border border-slate-800 text-xs text-slate-300">
-                        <div class="flex items-center gap-2">
-                            <i data-lucide="scan-face" class="w-4 h-4 text-emerald-400"></i>
-                            <span>ถ่ายภาพอัตโนมัติเมื่อตรงมุม 4 ด้าน (Auto-Scan)</span>
-                        </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" id="toggle-auto-capture" checked onchange="toggleAutoCaptureLoop()" class="sr-only peer">
-                            <div class="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
-                        </label>
-                    </div>
-
-                    <div class="flex flex-wrap justify-center gap-2.5 mt-3 w-full max-w-md">
-                        <button onclick="captureFromCamera()" class="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-600 active:scale-[0.98] text-white font-semibold text-sm px-5 py-3 rounded-xl shadow-lg transition-all">
-                            <i data-lucide="aperture" class="w-5 h-5"></i> ถ่ายภาพและตรวจทันที
-                        </button>
-                        <button onclick="switchCameraFacing()" class="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-medium text-sm px-4 py-3 rounded-xl transition-all" title="สลับกล้องหน้า/หลัง">
-                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-                            <span>สลับกล้อง</span>
-                        </button>
-                        <button onclick="stopCamera()" class="inline-flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-sm px-4 py-3 rounded-xl transition-all">
-                            <i data-lucide="x" class="w-4 h-4"></i> ปิด
-                        </button>
                     </div>
                 </div>
 
@@ -743,12 +663,7 @@
         let editingStudentId = null;
 
         // Current active scan result before saving
-        let currentScanData = null;
-        let webcamStream = null;
-        let currentFacingMode = 'environment'; // 'environment' (rear) or 'user' (front)
-        let lastScannedImageObj = null;
-        let autoScanTimer = null;
-        let consecutiveMarkerHits = 0;
+        let currentScanData = null;        let lastScannedImageObj = null;
 
         // Sheet Layout Constants (Standardized 794 x 1123 px A4)
         const SHEET_W = 794;
@@ -882,13 +797,13 @@ function refineMarkerCenter(bin, w, h, pt, radius) {
 // }
 // window._confirmLowConfidence = false;
 //
-// และตอนสร้าง currentScanData ให้เพิ่มฟิลด์:  lowConfidence: !detectedCorners,
+// และตอนสร้าง currentScanData ให้เพิ่มฟิลด์:  lowConfidence: !(detectedCorners && alignmentOk),
 
 
 /* ---------- D. ที่ต้นฟังก์ชัน saveCurrentScanResult หลังบรรทัด if (!currentScanData) return; ให้เพิ่ม ---------- */
 // if (currentScanData.lowConfidence && !window._confirmLowConfidence) {
 //     window._confirmLowConfidence = true;
-//     showToast('ภาพนี้หาจุดมาร์คไม่ครบ ตรวจดูผลให้แน่ใจแล้วกดบันทึกอีกครั้งเพื่อยืนยัน', 'warning');
+//     showToast('ภาพนี้จุดมาร์คไม่ครบหรือไม่ตรงตำแหน่ง ตรวจดูผลให้แน่ใจแล้วกดบันทึกอีกครั้งเพื่อยืนยัน', 'warning');
 //     return;
 // }
 // window._confirmLowConfidence = false;
@@ -931,11 +846,7 @@ function refineMarkerCenter(bin, w, h, pt, radius) {
 
 /* ---------- 2. JS ก้อนหลัก ---------- */
 const CLOUD_KEY = 'smart_omr_cloud_v1';
-const CLOUD_DEFAULT = {
-    url: 'https://script.google.com/macros/s/AKfycbyIlfWeTVDYOGPH2_MgDbSqKymzQXYlbIkAZ6yaKJvUCa2524jNy-RPGLaMz62Anvi0/exec',
-    token: '2538'
-};
-let cloud = Object.assign({}, CLOUD_DEFAULT);
+let cloud = { url: '', token: '' };
 let _syncTimer = null;
 
 function setCloudStatus(text, ok) {
@@ -1037,8 +948,8 @@ function cloudDisconnect() {
 async function cloudInit() {
     try {
         const saved = JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null');
-        cloud = (saved && saved.url) ? saved : Object.assign({}, CLOUD_DEFAULT);
-        if (!cloud.url) return;
+        if (!saved || !saved.url) return;
+        cloud = saved;
         document.getElementById('cloud-url').value = cloud.url;
         document.getElementById('cloud-token').value = cloud.token;
         await cloudPull();
@@ -1051,14 +962,7 @@ async function cloudInit() {
             ensureAnswerKeysPopulated();
             renderAll();
             lucide.createIcons();
-            cloudInit();
-
-            // If scanner tab is active on initial load, attempt silent auto-start
-            const scannerTab = document.getElementById('tab-scanner');
-            if (scannerTab && !scannerTab.classList.contains('hidden')) {
-                autoOpenScannerCamera(true);
-            }
-        };
+            cloudInit();        };
 
         function loadFromLocalStorage() {
             try {
@@ -1123,11 +1027,6 @@ async function cloudInit() {
         // 3. TAB NAVIGATION & UI HELPERS
         // =========================================================================
         function switchTab(tabId) {
-            // Stop webcam if leaving scanner tab
-            if (tabId !== 'scanner' && webcamStream) {
-                stopCamera();
-            }
-
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.getElementById(`tab-${tabId}`).classList.remove('hidden');
 
@@ -1146,7 +1045,6 @@ async function cloudInit() {
                 renderStudentsTable();
             } else if (tabId === 'scanner') {
                 populateStudentDropdowns();
-                autoOpenScannerCamera(true);
             } else if (tabId === 'results') {
                 populateResultsRoomFilter();
                 renderResultsTable();
@@ -2080,196 +1978,6 @@ async function cloudInit() {
             event.target.value = '';
         }
 
-        async function startCameraStream(facingMode = 'environment') {
-            if (webcamStream) {
-                webcamStream.getTracks().forEach(track => track.stop());
-                webcamStream = null;
-            }
-
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                throw new Error('Camera API not supported');
-            }
-
-            try {
-                webcamStream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: { ideal: facingMode },
-                        width: { ideal: 1280 },
-                        height: { ideal: 1920 }
-                    },
-                    audio: false
-                });
-            } catch (primaryErr) {
-                // Fallback to basic video constraints if ideal facingMode fails
-                webcamStream = await navigator.mediaDevices.getUserMedia({
-                    video: true,
-                    audio: false
-                });
-            }
-
-            currentFacingMode = facingMode;
-            const video = document.getElementById('webcam-video');
-            video.srcObject = webcamStream;
-            await video.play();
-
-            // Mirror video horizontally only when using front camera
-            video.style.transform = facingMode === 'user' ? 'scaleX(-1)' : 'none';
-            const badge = document.getElementById('camera-mode-badge');
-            if (badge) {
-                badge.textContent = facingMode === 'user' ? 'กล้องหน้า (Front Camera)' : 'กล้องหลัง (Rear Camera)';
-            }
-
-            document.getElementById('camera-fallback-notice').classList.add('hidden');
-            document.getElementById('camera-panel').classList.remove('hidden');
-
-            const toggleText = document.getElementById('btn-toggle-camera-text');
-            if (toggleText) toggleText.textContent = 'ปิดกล้องสด';
-
-            consecutiveMarkerHits = 0;
-            toggleAutoCaptureLoop();
-        }
-
-        // Automatically open live camera when entering Scanner tab with graceful silent fallback
-        async function autoOpenScannerCamera(silent = true) {
-            if (webcamStream) return;
-            try {
-                await startCameraStream(currentFacingMode);
-            } catch (err) {
-                document.getElementById('camera-fallback-notice').classList.remove('hidden');
-                if (!silent) {
-                    showToast('ไม่สามารถเปิดกล้องสดได้ กรุณากดปุ่ม "ถ่ายรูปด้วยกล้องมือถือ" แทนครับ', 'warning');
-                }
-            }
-        }
-
-        async function retryAutoCamera() {
-            await autoOpenScannerCamera(false);
-        }
-
-        async function toggleCamera() {
-            const panel = document.getElementById('camera-panel');
-            if (!panel.classList.contains('hidden')) {
-                stopCamera();
-                return;
-            }
-
-            await autoOpenScannerCamera(false);
-        }
-
-        async function switchCameraFacing() {
-            const nextMode = currentFacingMode === 'environment' ? 'user' : 'environment';
-            try {
-                await startCameraStream(nextMode);
-                showToast(nextMode === 'user' ? 'สลับเป็นกล้องหน้าแล้ว' : 'สลับเป็นกล้องหลังแล้ว', 'info');
-            } catch (err) {
-                showToast('อุปกรณ์นี้ไม่รองรับการสลับกล้อง', 'warning');
-            }
-        }
-
-        function stopCamera() {
-            if (autoScanTimer) {
-                clearInterval(autoScanTimer);
-                autoScanTimer = null;
-            }
-            consecutiveMarkerHits = 0;
-            if (webcamStream) {
-                webcamStream.getTracks().forEach(track => track.stop());
-                webcamStream = null;
-            }
-            document.getElementById('camera-panel').classList.add('hidden');
-            const toggleText = document.getElementById('btn-toggle-camera-text');
-            if (toggleText) toggleText.textContent = 'เปิดกล้องสด';
-        }
-
-        // Continuous live frame check for 4 corner fiducial markers when Auto-Scan is enabled
-        function toggleAutoCaptureLoop() {
-            if (autoScanTimer) {
-                clearInterval(autoScanTimer);
-                autoScanTimer = null;
-            }
-            consecutiveMarkerHits = 0;
-
-            const isEnabled = document.getElementById('toggle-auto-capture')?.checked;
-            const statusPill = document.getElementById('auto-scan-status-pill');
-            if (!isEnabled || !webcamStream) {
-                if (statusPill) statusPill.classList.add('hidden');
-                return;
-            }
-
-            if (statusPill) {
-                statusPill.classList.remove('hidden');
-                statusPill.textContent = 'กำลังตรวจจับมุม 4 ด้าน...';
-            }
-
-            const probeCanvas = document.createElement('canvas');
-            const probeCtx = probeCanvas.getContext('2d');
-
-            autoScanTimer = setInterval(() => {
-                const video = document.getElementById('webcam-video');
-                if (!video || !video.videoWidth || !webcamStream) return;
-
-                // Lightweight downscaled probe for fast 4-corner detection
-                const probeW = 360;
-                const probeH = Math.round((video.videoHeight / video.videoWidth) * probeW);
-                probeCanvas.width = probeW;
-                probeCanvas.height = probeH;
-
-                probeCtx.save();
-                if (currentFacingMode === 'user') {
-                    probeCtx.translate(probeW, 0);
-                    probeCtx.scale(-1, 1);
-                }
-                probeCtx.drawImage(video, 0, 0, probeW, probeH);
-                probeCtx.restore();
-
-                const imgData = probeCtx.getImageData(0, 0, probeW, probeH);
-                const gray = toGrayscale(imgData);
-                const bin = binarizeImage(gray, probeW, probeH);
-                const corners = findFourCornerMarkers(bin, probeW, probeH);
-
-                const hintEl = document.getElementById('camera-guide-hint');
-                if (corners) {
-                    consecutiveMarkerHits++;
-                    if (statusPill) statusPill.textContent = `พบมุมกระดาษแล้ว (${consecutiveMarkerHits}/3) ถือให้นิ่ง...`;
-                    if (hintEl) hintEl.textContent = 'กำลังล็อกเป้าหมาย... ถือกล้องให้นิ่งสักครู่';
-                    if (consecutiveMarkerHits >= 3) {
-                        consecutiveMarkerHits = 0;
-                        captureFromCamera();
-                    }
-                } else {
-                    consecutiveMarkerHits = 0;
-                    if (statusPill) statusPill.textContent = 'กำลังตรวจจับมุม 4 ด้าน...';
-                    if (hintEl) hintEl.textContent = 'เล็งจุดสี่เหลี่ยมดำ 4 มุมกระดาษให้ตรงกรอบสีเขียว';
-                }
-            }, 450);
-        }
-
-        function captureFromCamera() {
-            const video = document.getElementById('webcam-video');
-            if (!video.videoWidth) return;
-
-            const capCanvas = document.createElement('canvas');
-            capCanvas.width = video.videoWidth;
-            capCanvas.height = video.videoHeight;
-            const capCtx = capCanvas.getContext('2d');
-
-            // Un-mirror if captured from front camera so OMR text/bubbles remain readable
-            if (currentFacingMode === 'user') {
-                capCtx.translate(capCanvas.width, 0);
-                capCtx.scale(-1, 1);
-            }
-            capCtx.drawImage(video, 0, 0);
-
-            const img = new Image();
-            img.onload = function() {
-                lastScannedImageObj = img;
-                processOMRImage(img);
-                stopCamera();
-                showToast('ถ่ายภาพและตรวจข้อสอบเรียบร้อยแล้ว', 'success');
-            };
-            img.src = capCanvas.toDataURL('image/png');
-        }
-
         /**
          * Core OMR Computer Vision Pipeline (Pure HTML5 Canvas):
          * 1. Grayscale & Adaptive Otsu-like Thresholding
@@ -2310,25 +2018,34 @@ async function cloudInit() {
             // Analyze rectified image for bubbles
             const rectImgData = rCtx.getImageData(0, 0, SHEET_W, SHEET_H);
             const rectGray = toGrayscale(rectImgData);
+
+            // Sanity check: after the warp the 4 markers must sit on their standard positions.
+            // If not, the grid is misaligned and answers can't be trusted.
+            let alignmentOk = !!detectedCorners;
+            if (detectedCorners) {
+                getSheetCoordinates(1).markers.forEach(m => {
+                    if (measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, m.x, m.y, MARKER_SIZE * 0.35, 120) < 0.85) alignmentOk = false;
+                });
+            }
             const thresholdRatio = Number(document.getElementById('threshold-slider').value) / 100;
 
             const totalQ = getTotalQuestions();
             const coords = getSheetCoordinates(totalQ);
 
-            // A. Read Student ID (5 digits)
+            // A. Read Student ID (5 digits) - threshold follows local paper brightness;
+            //    two marks in one column -> '?' (not guessed)
             let readStudentId = '';
             for (let col = 0; col < 5; col++) {
-                let darkestNum = '0';
-                let maxDarkness = 0;
-                for (let num = 0; num <= 9; num++) {
-                    const b = coords.studentIdBubbles[col][num];
-                    const darkness = measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, b.x, b.y, b.r * 0.72);
-                    if (darkness > maxDarkness) {
-                        maxDarkness = darkness;
-                        darkestNum = String(num);
-                    }
-                }
-                readStudentId += maxDarkness > 0.35 ? darkestNum : '?';
+                const colB = coords.studentIdBubbles[col];
+                const paper = estimatePaperLevel(rectGray, SHEET_W, SHEET_H, colB[0].x - 14, colB[0].y - 12, colB[9].x + 14, colB[9].y + 12);
+                const darkThr = paper * 0.60;
+                const ds = colB.map(b => measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, b.x, b.y, b.r * 0.72, darkThr));
+                let top = 0;
+                for (let i = 1; i < 10; i++) if (ds[i] > ds[top]) top = i;
+                let second = 0;
+                for (let i = 0; i < 10; i++) if (i !== top && ds[i] > second) second = ds[i];
+                const clear = ds[top] > 0.35 && !(second > 0.35 && second > ds[top] * 0.6);
+                readStudentId += clear ? String(top) : '?';
             }
 
             // B. Read Question Answers & Grade
@@ -2341,9 +2058,16 @@ async function cloudInit() {
                 const bubbles = coords.questionBubbles[q];
                 const filledIndices = [];
 
-                bubbles.forEach((b, idx) => {
-                    const darkness = measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, b.x, b.y, b.r * 0.72);
-                    if (darkness >= thresholdRatio) {
+                // Paper brightness of this row -> mark threshold follows lighting / shadows
+                const paper = estimatePaperLevel(rectGray, SHEET_W, SHEET_H, bubbles[0].x - 14, bubbles[0].y - 11, bubbles[3].x + 14, bubbles[3].y + 11);
+                const darkThr = paper * 0.60;
+                const darks = bubbles.map(b => measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, b.x, b.y, b.r * 0.72, darkThr));
+                const rowMax = Math.max(...darks);
+
+                darks.forEach((darkness, idx) => {
+                    // must pass the slider threshold AND be a real mark relative to the row's darkest bubble
+                    // (a light smudge/erasure next to a solid mark is not counted as a second answer)
+                    if (darkness >= thresholdRatio && darkness >= rowMax * 0.5) {
                         filledIndices.push(idx);
                     }
                 });
@@ -2459,9 +2183,12 @@ async function cloudInit() {
             outCanvas.classList.remove('hidden');
 
             const statusBadge = document.getElementById('scan-status-badge');
-            if (detectedCorners) {
+            if (detectedCorners && alignmentOk) {
                 statusBadge.textContent = 'พบจุดมาร์ค 4 มุม ดัดภาพแบบ perspective แล้ว';
                 statusBadge.className = 'text-xs bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full font-semibold';
+            } else if (detectedCorners) {
+                statusBadge.textContent = 'ดัดภาพแล้วแต่จุดมาร์คไม่ตรงตำแหน่ง: ผลอาจคลาดเคลื่อน ควรถ่ายใหม่';
+                statusBadge.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-semibold';
             } else {
                 statusBadge.textContent = 'ไม่พบจุดมาร์คครบ 4 มุม: ผลอาจคลาดเคลื่อน ควรถ่ายใหม่';
                 statusBadge.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-semibold';
@@ -2568,54 +2295,80 @@ async function cloudInit() {
             return bin;
         }
 
-        // Locate the 4 black square fiducial markers near the 4 quadrants
+        // Locate the 4 black square fiducial markers (connected-component based:
+        // works for any marker size, tilt and perspective)
         function findFourCornerMarkers(bin, w, h) {
-            const regions = [
-                { name: 'tl', x0: 0, y0: 0, x1: Math.floor(w * 0.25), y1: Math.floor(h * 0.25) },
-                { name: 'tr', x0: Math.floor(w * 0.75), y0: 0, x1: w, y1: Math.floor(h * 0.25) },
-                { name: 'bl', x0: 0, y0: Math.floor(h * 0.75), x1: Math.floor(w * 0.25), y1: h },
-                { name: 'br', x0: Math.floor(w * 0.75), y0: Math.floor(h * 0.75), x1: w, y1: h }
+            const regs = [
+                { x0: 0, y0: 0, x1: Math.floor(w * 0.3), y1: Math.floor(h * 0.3), cx: 0, cy: 0 },
+                { x0: Math.floor(w * 0.7), y0: 0, x1: w, y1: Math.floor(h * 0.3), cx: w, cy: 0 },
+                { x0: 0, y0: Math.floor(h * 0.7), x1: Math.floor(w * 0.3), y1: h, cx: 0, cy: h },
+                { x0: Math.floor(w * 0.7), y0: Math.floor(h * 0.7), x1: w, y1: h, cx: w, cy: h }
             ];
-
+            const labels = new Uint8Array(w * h);
+            const stack = new Int32Array(w * h);
+            const minSide = Math.max(6, w * 0.012);
+            const maxSide = w * 0.10;
             const found = [];
-            const boxRadius = Math.max(8, Math.round(w * 0.016));
 
-            for (const reg of regions) {
-                let bestScore = 0;
-                let bestPt = null;
+            for (const reg of regs) {
+                let best = null;
+                let bestDist = Infinity;
+                for (let y = reg.y0; y < reg.y1; y++) {
+                    for (let x = reg.x0; x < reg.x1; x++) {
+                        const idx = y * w + x;
+                        if (bin[idx] !== 1 || labels[idx]) continue;
 
-                for (let y = reg.y0 + boxRadius; y < reg.y1 - boxRadius; y += 3) {
-                    for (let x = reg.x0 + boxRadius; x < reg.x1 - boxRadius; x += 3) {
-                        if (bin[y * w + x] === 0) continue;
-
-                        // Check density inside solid square vs outer ring
-                        let innerDark = 0;
-                        let innerTotal = 0;
-                        for (let dy = -boxRadius; dy <= boxRadius; dy += 2) {
-                            for (let dx = -boxRadius; dx <= boxRadius; dx += 2) {
-                                innerTotal++;
-                                if (bin[(y + dy) * w + (x + dx)] === 1) innerDark++;
-                            }
+                        let sp = 0, cnt = 0, sx = 0, sy = 0;
+                        let minx = x, maxx = x, miny = y, maxy = y;
+                        stack[sp++] = idx;
+                        labels[idx] = 1;
+                        while (sp > 0) {
+                            const cur = stack[--sp];
+                            const cy = (cur / w) | 0, cx = cur - cy * w;
+                            cnt++; sx += cx; sy += cy;
+                            if (cx < minx) minx = cx; if (cx > maxx) maxx = cx;
+                            if (cy < miny) miny = cy; if (cy > maxy) maxy = cy;
+                            if (cx > 0 && bin[cur - 1] === 1 && !labels[cur - 1]) { labels[cur - 1] = 1; stack[sp++] = cur - 1; }
+                            if (cx < w - 1 && bin[cur + 1] === 1 && !labels[cur + 1]) { labels[cur + 1] = 1; stack[sp++] = cur + 1; }
+                            if (cy > 0 && bin[cur - w] === 1 && !labels[cur - w]) { labels[cur - w] = 1; stack[sp++] = cur - w; }
+                            if (cy < h - 1 && bin[cur + w] === 1 && !labels[cur + w]) { labels[cur + w] = 1; stack[sp++] = cur + w; }
                         }
 
-                        const density = innerDark / innerTotal;
-                        if (density > 0.78 && density > bestScore) {
-                            bestScore = density;
-                            bestPt = { x, y };
-                        }
+                        const bw = maxx - minx + 1, bh = maxy - miny + 1;
+                        if (minx <= 1 || miny <= 1 || maxx >= w - 2 || maxy >= h - 2) continue; // touches photo edge: not a marker
+                        if (bw < minSide || bh < minSide || bw > maxSide || bh > maxSide) continue;
+                        const aspect = bw / bh;
+                        if (aspect < 0.6 || aspect > 1.67) continue;
+                        if (cnt / (bw * bh) < 0.6) continue; // must be a solid square, not text/ring
+                        const mx = sx / cnt, my = sy / cnt;
+                        const dist = Math.hypot(mx - reg.cx, my - reg.cy);
+                        if (dist < bestDist) { bestDist = dist; best = { x: mx, y: my }; }
                     }
                 }
-
-                if (!bestPt) return null;
-                found.push(bestPt);
+                if (!best) return null;
+                found.push(best);
             }
+            return { tl: found[0], tr: found[1], bl: found[2], br: found[3] };
+        }
 
-            const r = found.map(p => refineMarkerCenter(bin, w, h, p, boxRadius));
-            return { tl: r[0], tr: r[1], bl: r[2], br: r[3] };
+        // Paper brightness near a region (90th percentile of gray) so the mark threshold follows the lighting
+        function estimatePaperLevel(gray, w, h, x0, y0, x1, y1) {
+            const hist = new Uint32Array(256);
+            let n = 0;
+            for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(h - 1, Math.ceil(y1)); y++) {
+                for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(w - 1, Math.ceil(x1)); x++) {
+                    hist[gray[y * w + x]]++; n++;
+                }
+            }
+            if (!n) return 235;
+            let acc = 0;
+            const target = n * 0.9;
+            for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= target) return Math.max(v, 110); }
+            return 235;
         }
 
         // Sample darkness inside circular bubble ROI
-        function measureBubbleDarkness(gray, w, h, cx, cy, radius) {
+        function measureBubbleDarkness(gray, w, h, cx, cy, radius, darkThr = 145) {
             let darkPixels = 0;
             let totalPixels = 0;
             const rSq = radius * radius;
@@ -2631,7 +2384,7 @@ async function cloudInit() {
                     if (dx * dx + dy * dy <= rSq) {
                         totalPixels++;
                         // Pixels darker than 145 are considered pencil/pen marks
-                        if (gray[y * w + x] < 145) {
+                        if (gray[y * w + x] < darkThr) {
                             darkPixels++;
                         }
                     }
