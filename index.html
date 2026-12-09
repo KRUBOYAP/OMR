@@ -141,8 +141,9 @@
                 </div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-  <h2 class="text-base font-bold text-slate-800">ฐานข้อมูล Google Sheets</h2>
+            <details class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+  <summary class="cursor-pointer select-none text-base font-bold text-slate-800">ฐานข้อมูล Google Sheets <span class="text-xs font-normal text-slate-400">(คลิกเพื่อแสดง/ซ่อน)</span></summary>
+  <div class="space-y-3 mt-3">
   <div>
     <label class="block text-xs font-medium text-slate-600 mb-1">Web App URL (ลงท้าย /exec)</label>
     <input type="text" id="cloud-url" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono" placeholder="https://script.google.com/macros/s/.../exec">
@@ -156,7 +157,8 @@
     <button onclick="cloudDisconnect()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-xl">ยกเลิก</button>
   </div>
   <p id="cloud-status" class="text-xs text-slate-500">ยังไม่ได้เชื่อมต่อ (ข้อมูลเก็บในเบราว์เซอร์เท่านั้น)</p>
-</div>
+  </div>
+</details>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Left Column: Exam Info & Subjects -->
@@ -846,6 +848,7 @@ function refineMarkerCenter(bin, w, h, pt, radius) {
 
 /* ---------- 2. JS ก้อนหลัก ---------- */
 const CLOUD_KEY = 'smart_omr_cloud_v1';
+const CLOUD_DEFAULT = { url: 'https://script.google.com/macros/s/AKfycbyIlfWeTVDYOGPH2_MgDbSqKymzQXYlbIkAZ6yaKJvUCa2524jNy-RPGLaMz62Anvi0/exec', token: '2538' };
 let cloud = { url: '', token: '' };
 let _syncTimer = null;
 
@@ -947,7 +950,7 @@ function cloudDisconnect() {
 
 async function cloudInit() {
     try {
-        const saved = JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null');
+        const saved = JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null') || CLOUD_DEFAULT;
         if (!saved || !saved.url) return;
         cloud = saved;
         document.getElementById('cloud-url').value = cloud.url;
