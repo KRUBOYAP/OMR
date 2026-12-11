@@ -255,6 +255,8 @@
                                 <p class="text-xs text-slate-500 mt-0.5">คลิกเลือกตัวเลือกที่ถูกต้องของแต่ละข้อ (รองรับสูงสุด 100 ข้อ)</p>
                             </div>
                             <div class="flex items-center gap-2">
+<button type="button" onclick="openInAppCamera(importKeyFromCanvas)" class="text-xs font-medium bg-emerald-600 text-white px-3 py-2 rounded-xl">ถ่ายกระดาษเฉลย</button>
+<label class="text-xs font-medium bg-white border border-slate-300 text-slate-700 px-3 py-2 rounded-xl cursor-pointer">นำเข้าเฉลยจากรูป<input type="file" accept="image/*" class="hidden" onchange="handleKeyImage(event)"></label>
                                 <button onclick="randomizeAnswerKeys()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-xl transition-colors">
                                     <i data-lucide="shuffle" class="w-3.5 h-3.5"></i> สุ่มเฉลยทดสอบ
                                 </button>
@@ -2831,9 +2833,42 @@ function clearIdRegion() {
             img.src = url;
         }
 
+        // นำเข้าเฉลยจากกระดาษคำตอบที่ครูฝนไว้
+        function importKeyFromCanvas(canvas) {
+            try {
+                const { questionResults, alignmentOk } = processOMRImage(canvas, { keyOnly: true });
+                if (!alignmentOk) { showToast('จุดมาร์คไม่ครบหรือไม่ตรง ยังไม่ได้เปลี่ยนเฉลย กรุณาถ่ายใหม่ให้เห็นทั้งแผ่น', 'error'); return; }
+                const ok = questionResults.filter(r => r.filledIndices.length === 1);
+                const blank = questionResults.filter(r => r.filledIndices.length === 0).map(r => r.q);
+                const multi = questionResults.filter(r => r.filledIndices.length > 1).map(r => r.q);
+                if (!ok.length) { showToast('ไม่พบรอยฝนที่อ่านได้ ยังไม่ได้เปลี่ยนเฉลย', 'warning'); return; }
+                let msg = `อ่านเฉลยได้ ${ok.length} จาก ${questionResults.length} ข้อ`;
+                if (blank.length) msg += `\nไม่ได้ฝน (คงเฉลยเดิม): ข้อ ${blank.join(', ')}`;
+                if (multi.length) msg += `\nฝนเกิน 1 ช่อง (คงเฉลยเดิม): ข้อ ${multi.join(', ')}`;
+                if (!confirm(msg + '\n\nนำเข้าเฉลยนี้หรือไม่?')) return;
+                ok.forEach(r => { appState.answerKeys[r.q] = r.filledIndices[0]; });
+                saveToLocalStorage(false);
+                renderAnswerKeyGrid();
+                showToast(`นำเข้าเฉลย ${ok.length} ข้อแล้ว กรุณาตรวจทานอีกครั้ง`, 'success');
+            } catch (e) {
+                console.error(e);
+                showToast('นำเข้าเฉลยไม่สำเร็จ: ' + (e.message || e), 'error');
+            }
+        }
+        function handleKeyImage(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => { const c = shrinkToCanvas(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); importKeyFromCanvas(c); };
+            img.onerror = () => { URL.revokeObjectURL(url); showToast('เปิดรูปนี้ไม่ได้', 'error'); };
+            img.src = url;
+        }
+
         // กล้องในหน้าเว็บ: ไม่ต้องสลับไปแอปกล้อง ลดโอกาสที่มือถือปิดหน้าเว็บ
         let _camStream = null;
-        async function openInAppCamera() {
+        async function openInAppCamera(onShot = processPhoto) {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 showToast('เปิดกล้องในแอปไม่ได้ (ต้องเปิดผ่าน https) ให้ใช้ปุ่มอัปโหลดรูปภาพแทน', 'warning');
                 return;
@@ -2858,7 +2893,7 @@ function clearIdRegion() {
                     if (!video.videoWidth) return;
                     const c = shrinkToCanvas(video, video.videoWidth, video.videoHeight);
                     closeInAppCamera();
-                    processPhoto(c);
+                    onShot(c);
                 };
             } catch (e) {
                 closeInAppCamera();
@@ -2880,7 +2915,7 @@ function clearIdRegion() {
          * 4. Pixel Density Sampling at Student ID & Question Bubble ROIs
          * 5. Scoring & Visual Overlay Rendering
          */
-        function processOMRImage(img) {
+        function processOMRImage(img, opts = {}) {
             const workCanvas = document.createElement('canvas');
             const maxDim = 1200;
             const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
@@ -3008,6 +3043,8 @@ function clearIdRegion() {
                     status
                 });
             }
+
+            if (opts.keyOnly) return { questionResults, alignmentOk };
 
             // C. Calculate Subject Scores
             let totalScore = 0;
