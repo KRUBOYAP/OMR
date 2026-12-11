@@ -1594,7 +1594,8 @@ function detectLayout(page) {   // page: 794x1123 canvas
     const perCol = columnX.map(x => full.filter(g => Math.abs(g[0].x - x) < dia / 2).length);
 
     const squares = blobsOf(gray, W, H, 100).filter(b => b.w >= 14 && b.w <= 80 && b.w / b.h > 0.85 && b.w / b.h < 1.18 && b.fill > 0.92);
-    const gx0 = columnX[0], gx1 = columnX[columnX.length - 1], gy0 = rowYs[0], gy1 = rowYs[rowYs.length - 1];
+    const gap = median(full.map(g => (g[choices - 1].x - g[0].x) / (choices - 1)));
+    const gx0 = columnX[0], gx1 = columnX[columnX.length - 1] + (choices - 1) * gap, gy0 = rowYs[0], gy1 = rowYs[rowYs.length - 1];
     const corner = (left, top) => {
         const c = squares.filter(b => (left ? b.x < gx0 : b.x > gx1) && (top ? b.y < gy0 + dia : b.y > gy1 - dia));
         c.sort((a, b) => Math.hypot(a.x - (left ? gx0 : gx1), a.y - (top ? gy0 : gy1)) - Math.hypot(b.x - (left ? gx0 : gx1), b.y - (top ? gy0 : gy1)));
@@ -1603,13 +1604,12 @@ function detectLayout(page) {   // page: 794x1123 canvas
     };
     const m = [corner(true, true), corner(false, true), corner(true, false), corner(false, false)];
     const pt = b => ({ x: +(b.x / K).toFixed(1), y: +(b.y / K).toFixed(1) });
-    const gap = median(full.map(g => (g[choices - 1].x - g[0].x) / (choices - 1)));
     return {
         total: perCol.reduce((a, b) => a + b, 0),
         layout: {
             name: 'อ่านจากกระดาษภายนอก', choices, questionsPerColumn: rowYs.length,
             columnX: columnX.map(v => +(v / K).toFixed(1)), rowYs: rowYs.map(v => +(v / K).toFixed(1)),
-            choiceGap: +(gap / K).toFixed(2), bubbleRadius: +(dia / 2 / K).toFixed(1), studentId: null,
+            choiceGap: +(gap / K).toFixed(2), bubbleRadius: +(Math.min(dia / 2, gap * 0.42) / K).toFixed(1), studentId: null,
             markers: { size: Math.round(median(m.map(b => b.w)) / K), tl: pt(m[0]), tr: pt(m[1]), bl: pt(m[2]), br: pt(m[3]) }
         }
     };
@@ -1655,8 +1655,15 @@ async function handleSheetTemplate(event) {
         page.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain';
         box.children[1].appendChild(page);
         box.children[2].onclick = () => {
+            const capacity = Math.min(100, L.columnX.length * L.questionsPerColumn);
+            if (getTotalQuestions() > capacity) {
+                if (!confirm(`ชุด "${appState.examName}" มี ${getTotalQuestions()} ข้อ แต่กระดาษนี้มี ${found.total} ข้อ\n\nสร้างชุดข้อสอบใหม่ ${found.total} ข้อสำหรับกระดาษนี้หรือไม่? (ชุดเดิมไม่เปลี่ยน)`)) return;
+                addSet(false);
+                appState.subjects = [{ id: 'sub_' + Date.now(), name: 'วิชาที่ 1', start: 1, end: found.total, pointsPerQ: 1 }];
+                ensureAnswerKeysPopulated();
+            }
             const err = applyLayout(checked.layout, false);
-            if (err) { showToast(err, 'error'); return; }
+            if (err) { alert(err); return; }
             box.remove();
             showToast('ใช้รูปแบบใหม่แล้ว ถ้ามีช่องรหัส ให้กำหนดพื้นที่อ่านรหัสหลังสแกนแผ่นแรก', 'success');
         };
