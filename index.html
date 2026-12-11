@@ -815,12 +815,8 @@ function warpImageUsingCorners(srcCanvas, dstCanvas, corners) {
     const sd = srcCanvas.getContext('2d').getImageData(0, 0, sw, sh).data;
 
     // จุดมาร์คบนกระดาษมาตรฐาน (ตรงกับ getSheetCoordinates) -> จุดที่เจอในภาพถ่าย
-    const dstPts = [
-        { x: MARKER_MARGIN + MARKER_SIZE / 2, y: MARKER_MARGIN + MARKER_SIZE / 2 },
-        { x: SHEET_W - MARKER_MARGIN - MARKER_SIZE / 2, y: MARKER_MARGIN + MARKER_SIZE / 2 },
-        { x: MARKER_MARGIN + MARKER_SIZE / 2, y: SHEET_H - MARKER_MARGIN - MARKER_SIZE / 2 },
-        { x: SHEET_W - MARKER_MARGIN - MARKER_SIZE / 2, y: SHEET_H - MARKER_MARGIN - MARKER_SIZE / 2 }
-    ];
+    const _mk = sheetLayout.markers;
+    const dstPts = [_mk.tl, _mk.tr, _mk.bl, _mk.br].map(m => ({ x: m.x, y: m.y }));
     const srcPts = [corners.tl, corners.tr, corners.bl, corners.br];
     const h = computeHomography(dstPts, srcPts);
     if (!h) {
@@ -1356,7 +1352,10 @@ const DEFAULT_LAYOUT = {
     rowGap: 26,
     choiceGap: 26,
     bubbleRadius: 8.2,
-    studentId: { startX: 530, startY: 132, colGap: 32, rowGap: 18, radius: 6.5 }
+    studentId: { startX: 530, startY: 132, colGap: 32, rowGap: 18, radius: 6.5 },
+    rowYs: null,
+    choiceLabels: null,
+    markers: { size: 28, tl: { x: 50, y: 50 }, tr: { x: 744, y: 50 }, bl: { x: 50, y: 1073 }, br: { x: 744, y: 1073 } }
 };
 let sheetLayout = JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
 
@@ -1382,37 +1381,66 @@ function validateLayout(input) {
         if (!Array.isArray(input.columnX) || input.columnX.length < 1 || input.columnX.length > 6 || !input.columnX.every(x => typeof x === 'number' && isFinite(x))) errors.push('columnX ต้องเป็นอาเรย์ตัวเลข 1-6 ค่า');
         else L.columnX = input.columnX.slice();
     }
-    const qsy = num(input.questionStartY, 'questionStartY', 360, 700); if (qsy !== null) L.questionStartY = qsy;
+    const qsy = num(input.questionStartY, 'questionStartY', 60, 700); if (qsy !== null) L.questionStartY = qsy;
     const rg = num(input.rowGap, 'rowGap', 12, 60); if (rg !== null) L.rowGap = rg;
     const cg = num(input.choiceGap, 'choiceGap', 12, 60); if (cg !== null) L.choiceGap = cg;
     const br = num(input.bubbleRadius, 'bubbleRadius', 4, 14); if (br !== null) L.bubbleRadius = br;
-    if (input.studentId !== undefined) {
+    if (input.rowYs !== undefined && input.rowYs !== null) {
+        const ry = input.rowYs;
+        if (!Array.isArray(ry) || ry.length !== L.questionsPerColumn || !ry.every(y => typeof y === 'number' && isFinite(y) && y > 60 && y < 1080)) errors.push('rowYs ต้องเป็นอาเรย์ตัวเลข (y) จำนวนเท่ากับ questionsPerColumn และอยู่ในช่วง 60-1080');
+        else if (ry.some((y, i) => i > 0 && y <= ry[i - 1])) errors.push('rowYs ต้องเรียงจากบนลงล่าง');
+        else L.rowYs = ry.slice();
+    }
+    if (input.choiceLabels !== undefined && input.choiceLabels !== null) {
+        const cl = input.choiceLabels;
+        if (!Array.isArray(cl) || cl.length < L.choices || !cl.every(x => typeof x === 'string' && x.length >= 1 && x.length <= 3)) errors.push('choiceLabels ต้องเป็นอาเรย์ข้อความสั้นๆ อย่างน้อยเท่ากับ choices');
+        else L.choiceLabels = cl.slice(0, L.choices);
+    }
+    if (input.markers !== undefined) {
+        const mk = input.markers, M = L.markers;
+        const okPt = p => p && typeof p.x === 'number' && typeof p.y === 'number' && p.x > 10 && p.x < SHEET_W - 10 && p.y > 10 && p.y < SHEET_H - 10;
+        if (!mk || typeof mk !== 'object') errors.push('markers ต้องเป็นออบเจ็กต์');
+        else {
+            if (mk.size !== undefined) { if (typeof mk.size === 'number' && mk.size >= 8 && mk.size <= 50) M.size = mk.size; else errors.push('markers.size ต้องเป็นตัวเลข 8-50'); }
+            ['tl', 'tr', 'bl', 'br'].forEach(k => {
+                if (mk[k] !== undefined) { if (okPt(mk[k])) M[k] = { x: mk[k].x, y: mk[k].y }; else errors.push(`markers.${k} ต้องมี x,y อยู่ในกระดาษ`); }
+            });
+            if (!(M.tl.x < M.tr.x && M.bl.x < M.br.x && M.tl.y < M.bl.y && M.tr.y < M.br.y)) errors.push('markers ต้องเรียงเป็นมุมซ้ายบน ขวาบน ซ้ายล่าง ขวาล่าง');
+            else if (M.tr.x - M.tl.x < SHEET_W * 0.4 || M.bl.y - M.tl.y < SHEET_H * 0.4) errors.push('จุดมาร์คห่างกันน้อยเกินไป (ต้องกว้าง/สูงอย่างน้อย 40% ของกระดาษ)');
+        }
+    }
+    if (input.studentId === null) {
+        L.studentId = null;
+    } else if (input.studentId !== undefined) {
         const si = input.studentId;
-        if (!si || typeof si !== 'object') errors.push('studentId ต้องเป็นออบเจ็กต์');
+        if (!si || typeof si !== 'object') errors.push('studentId ต้องเป็นออบเจ็กต์หรือ null');
         else {
             const m = [['startX', 520, 640], ['startY', 120, 150], ['colGap', 16, 50], ['rowGap', 12, 24], ['radius', 3, 10]];
             m.forEach(([k, a, b]) => { const v = num(si[k], 'studentId.' + k, a, b); if (v !== null) L.studentId[k] = v; });
         }
     }
     // geometry checks (fit on the A4 sheet, bubbles must not overlap)
-    if (L.rowGap < 2 * L.bubbleRadius + 2) errors.push('rowGap แคบเกินไปเมื่อเทียบกับ bubbleRadius (วงกลมจะชนกัน)');
+    if (!L.rowYs && L.rowGap < 2 * L.bubbleRadius + 2) errors.push('rowGap แคบเกินไปเมื่อเทียบกับ bubbleRadius (วงกลมจะชนกัน)');
     if (L.choiceGap < 2 * L.bubbleRadius + 2) errors.push('choiceGap แคบเกินไปเมื่อเทียบกับ bubbleRadius (วงกลมจะชนกัน)');
-    if (L.studentId.rowGap < 2 * L.studentId.radius + 2) errors.push('studentId.rowGap แคบเกินไป');
-    if (L.studentId.colGap < 2 * L.studentId.radius + 2) errors.push('studentId.colGap แคบเกินไป');
-    const lastY = L.questionStartY + (L.questionsPerColumn - 1) * L.rowGap + L.bubbleRadius;
-    if (lastY > 1030) errors.push(`แถวสุดท้ายอยู่ต่ำเกินไป (y=${Math.round(lastY)} ต้องไม่เกิน 1030) ลด questionsPerColumn หรือ rowGap`);
+    if (L.studentId && L.studentId.rowGap < 2 * L.studentId.radius + 2) errors.push('studentId.rowGap แคบเกินไป');
+    if (L.studentId && L.studentId.colGap < 2 * L.studentId.radius + 2) errors.push('studentId.colGap แคบเกินไป');
+    const lastY = (L.rowYs ? L.rowYs[L.rowYs.length - 1] : L.questionStartY + (L.questionsPerColumn - 1) * L.rowGap) + L.bubbleRadius;
+    if (L.rowYs) { for (let i = 1; i < L.rowYs.length; i++) if (L.rowYs[i] - L.rowYs[i - 1] < 2 * L.bubbleRadius + 2) { errors.push(`rowYs แถวที่ ${i} กับ ${i + 1} ชิดกันเกินไปเมื่อเทียบกับ bubbleRadius`); break; } }
+    if (!L.rowYs && lastY > 1030) errors.push(`แถวสุดท้ายอยู่ต่ำเกินไป (y=${Math.round(lastY)} ต้องไม่เกิน 1030) ลด questionsPerColumn หรือ rowGap`);
     L.columnX.forEach((x, i) => {
         if (x < 75) errors.push(`columnX[${i}]=${x} ชิดขอบซ้ายเกินไป (ขั้นต่ำ 75)`);
         const right = x + (L.choices - 1) * L.choiceGap + L.bubbleRadius;
         if (right > SHEET_W - 45) errors.push(`columnX[${i}] ล้นขอบขวา (ขวาสุด x=${Math.round(right)} ต้องไม่เกิน ${SHEET_W - 45})`);
         if (i > 0) {
             const prevRight = L.columnX[i - 1] + (L.choices - 1) * L.choiceGap + L.bubbleRadius;
-            if (x - 35 < prevRight + 4) errors.push(`คอลัมน์ที่ ${i} กับ ${i + 1} ชนกัน เพิ่มระยะ columnX`);
+            if (x - 18 < prevRight + 4) errors.push(`คอลัมน์ที่ ${i} กับ ${i + 1} ชนกัน เพิ่มระยะ columnX`);
         }
     });
-    const idBottom = L.studentId.startY + 9 * L.studentId.rowGap + 16;
-    if (idBottom > 322) errors.push(`ตารางรหัสนักเรียนยาวเกินไป (ล่างสุด y=${Math.round(idBottom)} ต้องไม่เกิน 322)`);
-    if (L.studentId.startX + 4 * L.studentId.colGap + 42 > SHEET_W - 25) errors.push('ตารางรหัสนักเรียนล้นขอบขวา');
+    if (L.studentId) {
+        const idBottom = L.studentId.startY + 9 * L.studentId.rowGap + 16;
+        if (idBottom > 322) errors.push(`ตารางรหัสนักเรียนยาวเกินไป (ล่างสุด y=${Math.round(idBottom)} ต้องไม่เกิน 322)`);
+        if (L.studentId.startX + 4 * L.studentId.colGap + 42 > SHEET_W - 25) errors.push('ตารางรหัสนักเรียนล้นขอบขวา');
+    }
     return errors.length ? { ok: false, errors } : { ok: true, layout: L };
 }
 
@@ -1421,7 +1449,7 @@ function renderLayoutInfo() {
     if (!n) return;
     n.textContent = sheetLayout.name;
     document.getElementById('layout-summary').textContent =
-        `${sheetLayout.choices} ตัวเลือก · ${sheetLayout.questionsPerColumn} ข้อ/คอลัมน์ · ${sheetLayout.columnX.length} คอลัมน์ (รองรับสูงสุด ${getLayoutCapacity()} ข้อ)`;
+        `${sheetLayout.choices} ตัวเลือก · ${sheetLayout.questionsPerColumn} ข้อ/คอลัมน์ · ${sheetLayout.columnX.length} คอลัมน์ (รองรับสูงสุด ${getLayoutCapacity()} ข้อ)` + (sheetLayout.studentId ? '' : ' · ไม่มีตารางรหัสนักเรียน (เลือกนักเรียนเองหลังสแกน)');
 }
 
 function applyLayout(layout, quiet) {
@@ -1527,6 +1555,7 @@ function resetLayout() {
 
         function getChoiceLabels() {
             const all = appState.choiceType === 'กขคง' ? ['ก', 'ข', 'ค', 'ง', 'จ'] : ['A', 'B', 'C', 'D', 'E'];
+            if (typeof sheetLayout !== 'undefined' && sheetLayout.choiceLabels) return sheetLayout.choiceLabels.slice(0, sheetLayout.choices);
             return all.slice(0, (typeof sheetLayout !== 'undefined' && sheetLayout.choices) || 4);
         }
 
@@ -2139,23 +2168,24 @@ function resetLayout() {
         function getSheetCoordinates(totalQuestions) {
             const coords = {
                 markers: [
-                    { x: MARKER_MARGIN + MARKER_SIZE / 2, y: MARKER_MARGIN + MARKER_SIZE / 2 }, // Top-Left (50, 50)
-                    { x: SHEET_W - MARKER_MARGIN - MARKER_SIZE / 2, y: MARKER_MARGIN + MARKER_SIZE / 2 }, // Top-Right (744, 50)
-                    { x: MARKER_MARGIN + MARKER_SIZE / 2, y: SHEET_H - MARKER_MARGIN - MARKER_SIZE / 2 }, // Bottom-Left (50, 1073)
-                    { x: SHEET_W - MARKER_MARGIN - MARKER_SIZE / 2, y: SHEET_H - MARKER_MARGIN - MARKER_SIZE / 2 } // Bottom-Right (744, 1073)
+                    { x: sheetLayout.markers.tl.x, y: sheetLayout.markers.tl.y },
+                    { x: sheetLayout.markers.tr.x, y: sheetLayout.markers.tr.y },
+                    { x: sheetLayout.markers.bl.x, y: sheetLayout.markers.bl.y },
+                    { x: sheetLayout.markers.br.x, y: sheetLayout.markers.br.y }
                 ],
                 studentIdBubbles: [], // [digitCol 0..4][numRow 0..9] -> {x, y, r}
                 questionBubbles: {}   // qNum -> [{x, y, r}, {x, y, r}, {x, y, r}, {x, y, r}]
             };
 
             // Student ID Grid (5 digits, 0-9) positioned top-right area
-            const idStartX = sheetLayout.studentId.startX;
-            const idStartY = sheetLayout.studentId.startY;
-            const idColGap = sheetLayout.studentId.colGap;
-            const idRowGap = sheetLayout.studentId.rowGap;
-            const idRadius = sheetLayout.studentId.radius;
+            const _sid = sheetLayout.studentId || { startX: 0, startY: 0, colGap: 0, rowGap: 0, radius: 0 };
+            const idStartX = _sid.startX;
+            const idStartY = _sid.startY;
+            const idColGap = _sid.colGap;
+            const idRowGap = _sid.rowGap;
+            const idRadius = _sid.radius;
 
-            for (let col = 0; col < 5; col++) {
+            for (let col = 0; col < (sheetLayout.studentId ? 5 : 0); col++) {
                 const colArr = [];
                 for (let num = 0; num <= 9; num++) {
                     colArr.push({
@@ -2180,7 +2210,7 @@ function resetLayout() {
                 const colIdx = Math.floor((q - 1) / perCol);
                 const rowIdx = (q - 1) % perCol;
                 const baseX = colPositionsX[colIdx];
-                const baseY = qStartY + rowIdx * qRowGap;
+                const baseY = sheetLayout.rowYs ? sheetLayout.rowYs[rowIdx] : qStartY + rowIdx * qRowGap;
 
                 const choices = [];
                 for (let c = 0; c < sheetLayout.choices; c++) {
@@ -2218,7 +2248,7 @@ function resetLayout() {
             // 3. Fiducial Markers (4 Solid Black Squares at Corners)
             ctx.fillStyle = '#000000';
             coords.markers.forEach(m => {
-                ctx.fillRect(m.x - MARKER_SIZE / 2, m.y - MARKER_SIZE / 2, MARKER_SIZE, MARKER_SIZE);
+                ctx.fillRect(m.x - sheetLayout.markers.size / 2, m.y - sheetLayout.markers.size / 2, sheetLayout.markers.size, sheetLayout.markers.size);
             });
 
             // 4. Header Title & Exam Info Box
@@ -2256,6 +2286,8 @@ function resetLayout() {
                 ctx.fillText(`• ${sub.name} (ข้อ ${sub.start}-${sub.end})`, 105, 234 + i * 16);
             });
 
+            const hasId = !!sheetLayout.studentId;
+            if (hasId) {
             // 5. Student ID Bubble Grid Box
             ctx.strokeStyle = '#1e293b';
             ctx.lineWidth = 1.5;
@@ -2280,6 +2312,10 @@ function resetLayout() {
                 }
             }
 
+            
+            }
+
+            if (hasId) {
             // Student ID Bubbles (0-9)
             ctx.font = '10px Inter, sans-serif';
             for (let col = 0; col < 5; col++) {
@@ -2302,6 +2338,8 @@ function resetLayout() {
                 }
             }
 
+            }
+
             // 6. Answer Bubbles Grid Header & Columns
             ctx.strokeStyle = '#cbd5e1';
             ctx.lineWidth = 1;
@@ -2317,14 +2355,15 @@ function resetLayout() {
                 const startX = colPositionsX[c];
                 // Column Header Box
                 ctx.fillStyle = '#f1f5f9';
-                ctx.fillRect(startX - 35, 334, 35 + (sheetLayout.choices - 1) * sheetLayout.choiceGap + 29, 20);
+                const _hy = (sheetLayout.rowYs ? sheetLayout.rowYs[0] : sheetLayout.questionStartY) - 31;
+                ctx.fillRect(startX - 35, _hy, 35 + (sheetLayout.choices - 1) * sheetLayout.choiceGap + 29, 20);
                 
                 ctx.fillStyle = '#334155';
                 ctx.font = 'bold 11px Prompt, sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText('ข้อ', startX - 22, 348);
+                ctx.fillText('ข้อ', startX - 22, _hy + 14);
                 labels.forEach((lbl, idx) => {
-                    ctx.fillText(lbl, startX + idx * sheetLayout.choiceGap, 348);
+                    ctx.fillText(lbl, startX + idx * sheetLayout.choiceGap, _hy + 14);
                 });
             }
 
@@ -2567,7 +2606,18 @@ function resetLayout() {
             let alignmentOk = !!detectedCorners;
             if (detectedCorners) {
                 getSheetCoordinates(1).markers.forEach(m => {
-                    if (measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, m.x, m.y, MARKER_SIZE * 0.35, 120) < 0.85) alignmentOk = false;
+                    if (measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, m.x, m.y, sheetLayout.markers.size * 0.35, 120) < 0.85) alignmentOk = false;
+                    // the marker must be surrounded by paper (white ring), otherwise a dark blob was mistaken for a marker
+                    const rIn = sheetLayout.markers.size * 0.95, rOut = sheetLayout.markers.size * 1.35;
+                    let bright = 0, tot = 0;
+                    for (let yy = Math.max(0, Math.floor(m.y - rOut)); yy <= Math.min(SHEET_H - 1, Math.ceil(m.y + rOut)); yy++) {
+                        for (let xx = Math.max(0, Math.floor(m.x - rOut)); xx <= Math.min(SHEET_W - 1, Math.ceil(m.x + rOut)); xx++) {
+                            const dd = Math.hypot(xx - m.x, yy - m.y);
+                            if (dd < rIn || dd > rOut) continue;
+                            tot++; if (rectGray[yy * SHEET_W + xx] > 140) bright++;
+                        }
+                    }
+                    if (tot && bright / tot < 0.8) alignmentOk = false;
                 });
             }
             const thresholdRatio = Number(document.getElementById('threshold-slider').value) / 100;
@@ -2578,7 +2628,7 @@ function resetLayout() {
             // A. Read Student ID (5 digits) - threshold follows local paper brightness;
             //    two marks in one column -> '?' (not guessed)
             let readStudentId = '';
-            for (let col = 0; col < 5; col++) {
+            for (let col = 0; col < coords.studentIdBubbles.length; col++) {
                 const colB = coords.studentIdBubbles[col];
                 const paper = estimatePaperLevel(rectGray, SHEET_W, SHEET_H, colB[0].x - 14, colB[0].y - 12, colB[9].x + 14, colB[9].y + 12);
                 const darkThr = paper * 0.60;
@@ -2680,7 +2730,7 @@ function resetLayout() {
             oCtx.strokeStyle = '#10b981';
             oCtx.lineWidth = 3;
             coords.markers.forEach(m => {
-                oCtx.strokeRect(m.x - MARKER_SIZE / 2 - 4, m.y - MARKER_SIZE / 2 - 4, MARKER_SIZE + 8, MARKER_SIZE + 8);
+                oCtx.strokeRect(m.x - sheetLayout.markers.size / 2 - 4, m.y - sheetLayout.markers.size / 2 - 4, sheetLayout.markers.size + 8, sheetLayout.markers.size + 8);
             });
 
             // Draw Question Grading Overlays
@@ -2841,21 +2891,24 @@ function resetLayout() {
         // Locate the 4 black square fiducial markers (connected-component based:
         // works for any marker size, tilt and perspective)
         function findFourCornerMarkers(bin, w, h) {
-            const regs = [
-                { x0: 0, y0: 0, x1: Math.floor(w * 0.3), y1: Math.floor(h * 0.3), cx: 0, cy: 0 },
-                { x0: Math.floor(w * 0.7), y0: 0, x1: w, y1: Math.floor(h * 0.3), cx: w, cy: 0 },
-                { x0: 0, y0: Math.floor(h * 0.7), x1: Math.floor(w * 0.3), y1: h, cx: 0, cy: h },
-                { x0: Math.floor(w * 0.7), y0: Math.floor(h * 0.7), x1: w, y1: h, cx: w, cy: h }
-            ];
+            const mk = sheetLayout.markers;
+            const regs = [mk.tl, mk.tr, mk.bl, mk.br].map(m => {
+                const ex = m.x / SHEET_W, ey = m.y / SHEET_H;
+                return {
+                    x0: Math.max(0, Math.floor((ex - 0.30) * w)), x1: Math.min(w, Math.ceil((ex + 0.30) * w)),
+                    y0: Math.max(0, Math.floor((ey - 0.25) * h)), y1: Math.min(h, Math.ceil((ey + 0.25) * h)),
+                    cx: ex * w, cy: ey * h
+                };
+            });
             const labels = new Uint8Array(w * h);
             const stack = new Int32Array(w * h);
-            const minSide = Math.max(6, w * 0.012);
-            const maxSide = w * 0.10;
+            const expSide = sheetLayout.markers.size / SHEET_W * w;
+            const minSide = Math.max(6, expSide * 0.3);
+            const maxSide = expSide * 2.2;
             const found = [];
 
             for (const reg of regs) {
-                let best = null;
-                let bestDist = Infinity;
+                const cands = [];
                 for (let y = reg.y0; y < reg.y1; y++) {
                     for (let x = reg.x0; x < reg.x1; x++) {
                         const idx = y * w + x;
@@ -2883,15 +2936,61 @@ function resetLayout() {
                         const aspect = bw / bh;
                         if (aspect < 0.6 || aspect > 1.67) continue;
                         if (cnt / (bw * bh) < 0.6) continue; // must be a solid square, not text/ring
+                        // A real marker is isolated: the ring of pixels around it must be (almost) all paper.
+                        // This rejects dark blobs inside artwork (logos, cartoon hair, banners) that look square.
+                        {
+                            const side = Math.max(bw, bh);
+                            const mg = Math.max(3, Math.round(side * 0.5));
+                            const ex0 = Math.max(0, minx - mg), ex1 = Math.min(w - 1, maxx + mg);
+                            const ey0 = Math.max(0, miny - mg), ey1 = Math.min(h - 1, maxy + mg);
+                            let ones = 0, tot = 0;
+                            for (let yy = ey0; yy <= ey1; yy++) {
+                                for (let xx = ex0; xx <= ex1; xx++) {
+                                    if (xx >= minx && xx <= maxx && yy >= miny && yy <= maxy) continue;
+                                    tot++;
+                                    if (bin[yy * w + xx] === 1) ones++;
+                                }
+                            }
+                            if (tot && ones / tot > 0.06) continue;
+                        }
                         const mx = sx / cnt, my = sy / cnt;
-                        const dist = Math.hypot(mx - reg.cx, my - reg.cy);
-                        if (dist < bestDist) { bestDist = dist; best = { x: mx, y: my }; }
+                        cands.push({ x: mx, y: my, side: (bw + bh) / 2, dist: Math.hypot(mx - reg.cx, my - reg.cy) });
                     }
                 }
-                if (!best) return null;
-                found.push(best);
+                if (!cands.length) return null;
+                cands.sort((a, b) => a.dist - b.dist);
+                found.push(cands.slice(0, 8));
             }
-            return { tl: found[0], tr: found[1], bl: found[2], br: found[3] };
+
+            // Choose the 4-marker combination that best matches the sheet's geometry:
+            // marker size must match (size / spacing) of the layout, and the shape must look like the sheet.
+            const M = sheetLayout.markers;
+            const expW = ((M.tr.x - M.tl.x) + (M.br.x - M.bl.x)) / 2;
+            const expH = ((M.bl.y - M.tl.y) + (M.br.y - M.tr.y)) / 2;
+            const diag = Math.hypot(w, h);
+            let bestCombo = null, bestScore = Infinity;
+            for (const a of found[0]) for (const b of found[1]) for (const c of found[2]) for (const d of found[3]) {
+                const obsW = (Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(d.x - c.x, d.y - c.y)) / 2;
+                const obsH = (Math.hypot(c.x - a.x, c.y - a.y) + Math.hypot(d.x - b.x, d.y - b.y)) / 2;
+                if (!(a.x < b.x && c.x < d.x && a.y < c.y && b.y < d.y)) continue;
+                const aspect = (obsW / obsH) / (expW / expH);
+                if (aspect < 0.65 || aspect > 1.55) continue;
+                const expSideObs = M.size * (obsW / expW);
+                let sizeErr = 0, ok = true;
+                for (const q of [a, b, c, d]) {
+                    const r = q.side / expSideObs;
+                    if (r < 0.55 || r > 1.8) { ok = false; break; }
+                    sizeErr += Math.abs(Math.log(r));
+                }
+                if (!ok) continue;
+                // prefer the outermost valid markers (larger quad) so mid-sheet markers are not mistaken for corners
+                const area = Math.abs((b.x - a.x) * (d.y - a.y) - (d.x - a.x) * (b.y - a.y)) / 2
+                           + Math.abs((d.x - a.x) * (c.y - a.y) - (c.x - a.x) * (d.y - a.y)) / 2;
+                const score = -area / (w * h) + 0.2 * Math.abs(Math.log(aspect)); // size only gates validity (perspective makes near markers bigger)
+                if (score < bestScore) { bestScore = score; bestCombo = [a, b, c, d]; }
+            }
+            if (!bestCombo) return null;
+            return { tl: bestCombo[0], tr: bestCombo[1], bl: bestCombo[2], br: bestCombo[3] };
         }
 
         // Paper brightness near a region (90th percentile of gray) so the mark threshold follows the lighting
