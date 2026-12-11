@@ -1009,8 +1009,35 @@ function cloudConfigPayload() {
         choiceType: appState.choiceType,
         subjects: appState.subjects,
         answerKeys: appState.answerKeys,
-        layout: sheetLayout
+        layout: sheetLayout,
+        sets: appState.sets,
+        resultSet: appState.resultSet,
+        deletedSets: appState.deletedSets || []
     };
+}
+
+// รวมชุดข้อสอบของชีตกับของเครื่องนี้: ชุดที่แก้ล่าสุดชนะ ชุดที่ลบแล้วไม่กลับมา
+function mergeCloudSets(cfg) {
+    if (!cfg || !Array.isArray(cfg.sets) || !cfg.sets.length) return false;
+    const gone = new Set([...(appState.deletedSets || []), ...(cfg.deletedSets || [])]);
+    const byId = new Map(cfg.sets.map(x => [x.id, x]));
+    (appState.sets || []).forEach(x => {
+        const r = byId.get(x.id);
+        if (r ? (x.updated || 0) > (r.updated || 0) : x.updated) byId.set(x.id, x);
+    });
+    appState.deletedSets = [...gone];
+    appState.sets = [...byId.values()].filter(x => !gone.has(x.id));
+    appState.resultSet = Object.assign({}, cfg.resultSet, appState.resultSet);
+    const set = appState.sets.find(x => x.id === appState.activeSetId) || appState.sets[0];
+    if (set) {
+        const d = JSON.parse(JSON.stringify(set));
+        appState.activeSetId = d.id;
+        appState.examName = d.examName; appState.choiceType = d.choiceType;
+        appState.subjects = d.subjects; appState.answerKeys = d.answerKeys;
+        sheetLayout = d.layout;
+        try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(sheetLayout)); } catch (e) {}
+    }
+    return true;
 }
 
 function scheduleCloudSync() {
@@ -1019,8 +1046,18 @@ function scheduleCloudSync() {
     setCloudStatus('รอบันทึกลง Google Sheets...');
     _syncTimer = setTimeout(async () => {
         try {
+            const before = JSON.stringify([appState.sets, appState.activeSetId]);
+            const remote = await cloudCall('load');
+            mergeCloudSets(remote.config);
+            if (before !== JSON.stringify([appState.sets, appState.activeSetId])) { renderAll(); renderLayoutInfo(); }
             await cloudCall('saveConfig', { config: cloudConfigPayload() });
             await cloudCall('saveStudents', { students: appState.students });
+            const check = await cloudCall('load');
+            if (!check.config || !Array.isArray(check.config.sets)) {
+                setCloudStatus('Code.gs ไม่ได้เก็บรายการชุดข้อสอบ เครื่องอื่นจะเห็นแค่ชุดเดียว ต้องแก้ Code.gs', false);
+                showToast('ชุดข้อสอบหลายชุดยังไม่ถูกเก็บลง Google Sheets', 'error');
+                return;
+            }
             setCloudStatus('ซิงก์ล่าสุด ' + new Date().toLocaleTimeString('th-TH'), true);
         } catch (e) { cloudError(e); }
     }, 1200);
@@ -1039,11 +1076,15 @@ async function cloudPull() {
         return;
     }
     window._cloudPulling = true;
-    appState.examName = d.config.examName || appState.examName;
-    appState.choiceType = d.config.choiceType || appState.choiceType;
-    appState.subjects = d.config.subjects;
-    appState.answerKeys = d.config.answerKeys || {};
-    if (d.config.layout) { const lv = validateLayout(d.config.layout); if (lv.ok) { sheetLayout = lv.layout; try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(sheetLayout)); } catch (e) {} } }
+    const merged = mergeCloudSets(d.config);
+    const keepLocal = !merged && (appState.sets || []).length > 1; // ชีตยังเป็นแบบชุดเดียว: ไม่ทับชุดในเครื่อง
+    if (!merged && !keepLocal) {
+        appState.examName = d.config.examName || appState.examName;
+        appState.choiceType = d.config.choiceType || appState.choiceType;
+        appState.subjects = d.config.subjects;
+        appState.answerKeys = d.config.answerKeys || {};
+        if (d.config.layout) { const lv = validateLayout(d.config.layout); if (lv.ok) { sheetLayout = lv.layout; try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(sheetLayout)); } catch (e) {} } }
+    }
     const _oldNo = {};
     appState.students.forEach(st => { if (st.no) _oldNo[st.id] = st.no; });
     appState.students = d.students.map(st => Object.assign({}, st, { no: (st.no !== undefined && st.no !== '') ? String(st.no) : (_oldNo[st.id] || '') }));
@@ -1052,6 +1093,8 @@ async function cloudPull() {
     saveToLocalStorage(false);
     window._cloudPulling = false;
     renderAll();
+    renderLayoutInfo();
+    if (keepLocal) scheduleCloudSync(); // อัปโหลดทุกชุดของเครื่องนี้ขึ้นชีต
     setCloudStatus('ดึงข้อมูลแล้ว: นักเรียน ' + d.students.length + ' คน, ผลตรวจ ' + d.results.length + ' รายการ', true);
 }
 
@@ -2031,7 +2074,11 @@ function clearIdRegion() {
         }
         function storeActiveSet() {
             const i = appState.sets.findIndex(x => x.id === appState.activeSetId);
-            if (i >= 0) appState.sets[i] = snapshotSet(appState.activeSetId);
+            if (i < 0) return;
+            const old = appState.sets[i], now = snapshotSet(appState.activeSetId);
+            const body = x => JSON.stringify([x.examName, x.choiceType, x.subjects, x.answerKeys, x.layout]);
+            now.updated = (!window._cloudPulling && body(old) !== body(now)) ? Date.now() : old.updated;
+            appState.sets[i] = now;
         }
         function loadSet(set) {
             const d = copyOf(set);
@@ -2063,6 +2110,7 @@ function clearIdRegion() {
             const set = snapshotSet('set_' + Date.now());
             set.examName = duplicate ? appState.examName + ' (สำเนา)' : 'ชุดที่ ' + (appState.sets.length + 1);
             if (!duplicate) set.answerKeys = {};
+            set.updated = Date.now();
             appState.sets.push(set);
             loadSet(set);
             showToast(`สร้าง "${set.examName}" แล้ว ตั้งชื่อและเฉลยได้ในแท็บตั้งค่า`, 'success');
@@ -2071,6 +2119,7 @@ function clearIdRegion() {
             if (appState.sets.length < 2) { showToast('ต้องมีอย่างน้อย 1 ชุด', 'warning'); return; }
             if (setResults().length) { showToast('ชุดนี้มีผลตรวจอยู่ ให้ส่งออกและล้างผลตรวจก่อนลบชุด', 'warning'); return; }
             if (!confirm(`ลบชุด "${appState.examName}" ใช่หรือไม่?`)) return;
+            (appState.deletedSets = appState.deletedSets || []).push(appState.activeSetId);
             appState.sets = appState.sets.filter(x => x.id !== appState.activeSetId);
             loadSet(appState.sets[0]);
         }
