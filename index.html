@@ -9,7 +9,6 @@
     <!-- Google Fonts: Prompt & Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
-    <link rel="icon" type="image/x-icon" href="https://lh3.googleusercontent.com/a/ACg8ocK1xWN9bh64_LLkibImprtDrgI9J_UblVYxYHj-UTWkW2iD8bk=s288-c-no">
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
         body {
@@ -271,6 +270,7 @@
                                 <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
                                     <i data-lucide="key-round" class="w-4 h-4 text-indigo-600"></i>
                                     กำหนดเฉลยคำตอบ (Answer Key)
+                                    <span id="key-fingerprint" class="text-[11px] font-mono font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md" title="รหัสตรวจเฉลย: ถ้าสองเครื่องรหัสเหมือนกัน เฉลยตรงกัน"></span>
                                 </h2>
                                 <p class="text-xs text-slate-500 mt-0.5">คลิกเลือกตัวเลือกที่ถูกต้องของแต่ละข้อ (รองรับสูงสุด 100 ข้อ)</p>
                             </div>
@@ -1046,9 +1046,51 @@ function mergeCloudSets(cfg) {
     return true;
 }
 
+// รหัสตรวจเฉลย 4 ตัว คำนวณจากเฉลยทุกข้อของชุดที่เปิดอยู่ ใช้เทียบข้ามเครื่องได้
+function keyFingerprint() {
+    let total = 0;
+    try { total = getTotalQuestions(); } catch (e) {}
+    const s = [];
+    for (let i = 1; i <= total; i++) s.push(appState.answerKeys[i] ?? 0);
+    let x = 5381;
+    const str = s.join('');
+    for (let i = 0; i < str.length; i++) x = ((x * 33) ^ str.charCodeAt(i)) >>> 0;
+    return x.toString(16).toUpperCase().padStart(8, '0').slice(0, 4) + '-' + total;
+}
+function updateKeyFingerprint() {
+    const el = document.getElementById('key-fingerprint');
+    if (el) el.textContent = 'รหัส ' + keyFingerprint();
+}
+
+// ดึงเฉลย/ชุดข้อสอบล่าสุดจากชีต (ไม่แตะนักเรียนและผลตรวจ) กันเครื่องที่เปิดค้างใช้เฉลยเก่า
+let _refreshing = false;
+async function cloudRefreshKeys() {
+    if (!cloud.url || _refreshing || _syncPending || window._cloudPulling) return;
+    _refreshing = true;
+    try {
+        const before = JSON.stringify([appState.sets, appState.activeSetId, appState.answerKeys]);
+        const remote = await cloudCall('load');
+        if (_syncPending) return; // ระหว่างรอ มีการแก้ในเครื่อง ให้รอบซิงก์จัดการเอง
+        window._cloudPulling = true;
+        try { mergeCloudSets(remote.config); ensureAnswerKeysPopulated(); saveToLocalStorage(false); }
+        finally { window._cloudPulling = false; }
+        if (before !== JSON.stringify([appState.sets, appState.activeSetId, appState.answerKeys])) {
+            renderAll(); renderLayoutInfo();
+            showToast('อัปเดตเฉลยจากเครื่องอื่นแล้ว', 'info');
+        }
+        updateKeyFingerprint();
+    } catch (e) { console.warn('refresh keys', e); }
+    finally { _refreshing = false; }
+}
+let _syncPending = false;
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudRefreshKeys(); });
+window.addEventListener('focus', () => cloudRefreshKeys());
+setInterval(() => { if (document.visibilityState === 'visible') cloudRefreshKeys(); }, 60000);
+
 function scheduleCloudSync() {
     if (!cloud.url) return;
     clearTimeout(_syncTimer);
+    _syncPending = true;
     setCloudStatus('รอบันทึกลง Google Sheets...');
     _syncTimer = setTimeout(async () => {
         try {
@@ -1066,6 +1108,7 @@ function scheduleCloudSync() {
             }
             setCloudStatus('ซิงก์ล่าสุด ' + new Date().toLocaleTimeString('th-TH'), true);
         } catch (e) { cloudError(e); }
+        finally { _syncPending = false; updateKeyFingerprint(); }
     }, 1200);
 }
 
@@ -2376,6 +2419,7 @@ function clearIdRegion() {
 
             validateSubjects();
             lucide.createIcons();
+            updateKeyFingerprint();
         }
 
         function setAnswerKey(qNum, choiceIdx) {
