@@ -159,6 +159,7 @@
         <!-- TAB 1: EXAM & SUBJECTS SETUP                                          -->
         <!-- ===================================================================== -->
         <div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-2xl p-3 mb-4">
+<label class="inline-flex items-center bg-emerald-600 text-white text-xs font-medium px-3 py-2 rounded-xl cursor-pointer">อ่านจากกระดาษภายนอก (PDF/รูป)<input type="file" accept=".pdf,application/pdf,image/*" class="hidden" onchange="handleSheetTemplate(event)"></label>
             <label for="set-select" class="text-sm font-bold text-slate-700">ชุดข้อสอบ</label>
             <select id="set-select" onchange="switchSet(this.value)" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
             <button type="button" onclick="addSet(false)" class="text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl">ชุดใหม่</button>
@@ -1491,6 +1492,137 @@ function validateLayout(input) {
         if (L.studentId.startX + 4 * L.studentId.colGap + 42 > SHEET_W - 25) errors.push('ตารางรหัสนักเรียนล้นขอบขวา');
     }
     return errors.length ? { ok: false, errors } : { ok: true, layout: L };
+}
+
+// ---------- อ่านตำแหน่งจุดและข้อจากกระดาษคำตอบภายนอก (PDF หรือรูปสแกนตรง กระดาษเปล่า) ----------
+function blobsOf(gray, w, h, thr) {
+    const seen = new Uint8Array(w * h), out = [], st = [];
+    for (let i = 0; i < w * h; i++) {
+        if (seen[i] || gray[i] >= thr) continue;
+        let n = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+        st.push(i); seen[i] = 1;
+        while (st.length) {
+            const p = st.pop(), x = p % w, y = (p - x) / w;
+            n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+            for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+                if (q >= 0 && q < w * h && !seen[q] && gray[q] < thr) { seen[q] = 1; st.push(q); }
+            }
+        }
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: bw, h: bh, fill: n / (bw * bh) });
+    }
+    return out;
+}
+const median = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+
+function detectLayout(page) {   // page: 794x1123 canvas
+    const W = page.width, H = page.height;
+    const gray = toGrayscale(page.getContext('2d').getImageData(0, 0, W, H));
+    const K = 2; // พิกัดผลลัพธ์อิง 794x1123
+    const rings = blobsOf(gray, W, H, 232).filter(b => b.w >= 20 && b.w <= 60 && b.h >= 20 && b.h <= 60 && b.w / b.h > 0.85 && b.w / b.h < 1.18 && b.fill < 0.5);
+    if (rings.length < 8) throw new Error('หาวงกลมคำตอบไม่เจอ ใช้ไฟล์ PDF หรือภาพสแกนตรงของกระดาษเปล่า');
+    const dia = median(rings.map(b => b.w));
+    const good = rings.filter(b => Math.abs(b.w - dia) <= dia * 0.12).sort((a, b) => a.y - b.y || a.x - b.x);
+    const rows = [];
+    good.forEach(b => { const r = rows[rows.length - 1]; if (r && Math.abs(b.y - r[0].y) < dia / 2) r.push(b); else rows.push([b]); });
+    const groups = [];
+    rows.forEach(r => {
+        r.sort((a, b) => a.x - b.x);
+        const gaps = r.slice(1).map((b, i) => b.x - r[i].x);
+        const small = Math.min(...gaps.filter(g => g > dia * 0.9));
+        let g = [r[0]];
+        for (let i = 1; i < r.length; i++) {
+            if (r[i].x - r[i - 1].x < small * 1.2) g.push(r[i]); else { groups.push(g); g = [r[i]]; }
+        }
+        groups.push(g);
+    });
+    const count = {};
+    groups.forEach(g => { if (g.length >= 2 && g.length <= 5) count[g.length] = (count[g.length] || 0) + 1; });
+    const choices = Number(Object.keys(count).sort((a, b) => count[b] - count[a])[0]);
+    const full = groups.filter(g => g.length === choices);
+    if (!full.length) throw new Error('จัดกลุ่มตัวเลือกไม่ได้');
+    const cluster = vals => {
+        const out = [];
+        vals.sort((a, b) => a - b).forEach(v => { const c = out[out.length - 1]; if (c && v - c[c.length - 1] < dia / 2) c.push(v); else out.push([v]); });
+        return out.map(median);
+    };
+    const columnX = cluster(full.map(g => g[0].x));
+    const rowYs = cluster(full.map(g => g[0].y));
+    const perCol = columnX.map(x => full.filter(g => Math.abs(g[0].x - x) < dia / 2).length);
+
+    const squares = blobsOf(gray, W, H, 100).filter(b => b.w >= 14 && b.w <= 80 && b.w / b.h > 0.85 && b.w / b.h < 1.18 && b.fill > 0.92);
+    const gx0 = columnX[0], gx1 = columnX[columnX.length - 1], gy0 = rowYs[0], gy1 = rowYs[rowYs.length - 1];
+    const corner = (left, top) => {
+        const c = squares.filter(b => (left ? b.x < gx0 : b.x > gx1) && (top ? b.y < gy0 + dia : b.y > gy1 - dia));
+        c.sort((a, b) => Math.hypot(a.x - (left ? gx0 : gx1), a.y - (top ? gy0 : gy1)) - Math.hypot(b.x - (left ? gx0 : gx1), b.y - (top ? gy0 : gy1)));
+        if (!c.length) throw new Error('ไม่พบสี่เหลี่ยมดำครบ 4 มุมรอบตารางคำตอบ');
+        return c[0];
+    };
+    const m = [corner(true, true), corner(false, true), corner(true, false), corner(false, false)];
+    const pt = b => ({ x: +(b.x / K).toFixed(1), y: +(b.y / K).toFixed(1) });
+    const gap = median(full.map(g => (g[choices - 1].x - g[0].x) / (choices - 1)));
+    return {
+        total: perCol.reduce((a, b) => a + b, 0),
+        layout: {
+            name: 'อ่านจากกระดาษภายนอก', choices, questionsPerColumn: rowYs.length,
+            columnX: columnX.map(v => +(v / K).toFixed(1)), rowYs: rowYs.map(v => +(v / K).toFixed(1)),
+            choiceGap: +(gap / K).toFixed(2), bubbleRadius: +(dia / 2 / K).toFixed(1), studentId: null,
+            markers: { size: Math.round(median(m.map(b => b.w)) / K), tl: pt(m[0]), tr: pt(m[1]), bl: pt(m[2]), br: pt(m[3]) }
+        }
+    };
+}
+
+async function handleSheetTemplate(event) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+        const page = document.createElement('canvas');
+        page.width = 1588; page.height = 2246;
+        const g = page.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, page.width, page.height);
+        if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+            const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+            if (!window.pdfjsLib) await loadScriptOnce(base + 'pdf.min.js');
+            pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+            const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+            const p = await doc.getPage(1), v = p.getViewport({ scale: 1 });
+            const full = document.createElement('canvas');
+            const view = p.getViewport({ scale: page.width / v.width });
+            full.width = Math.round(view.width); full.height = Math.round(view.height);
+            await p.render({ canvasContext: full.getContext('2d'), viewport: view }).promise;
+            g.drawImage(full, 0, 0, page.width, page.height);
+        } else {
+            const bmp = await createImageBitmap(file);
+            g.drawImage(bmp, 0, 0, page.width, page.height);
+            bmp.close();
+        }
+        const found = detectLayout(page);
+        const checked = validateLayout(found.layout);
+        if (!checked.ok) throw new Error(checked.errors.slice(0, 2).join(' / '));
+        const L = found.layout;
+        g.strokeStyle = '#e11d48'; g.lineWidth = 3;
+        L.columnX.forEach(x => L.rowYs.forEach(y => {
+            for (let i = 0; i < L.choices; i++) { g.beginPath(); g.arc((x + i * L.choiceGap) * 2, y * 2, L.bubbleRadius * 2, 0, 7); g.stroke(); }
+        }));
+        ['tl', 'tr', 'bl', 'br'].forEach(k => g.strokeRect((L.markers[k].x - L.markers.size / 2) * 2, (L.markers[k].y - L.markers.size / 2) * 2, L.markers.size * 2, L.markers.size * 2));
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0f172a;display:flex;flex-direction:column;padding:12px;gap:8px;color:#fff';
+        box.innerHTML = `<p style="text-align:center;font-size:13px">พบ ${found.total} ข้อ ข้อละ ${L.choices} ตัวเลือก ตรวจว่าวงแดงตรงกับกระดาษ</p><div style="flex:1;min-height:0;display:flex;justify-content:center"></div><button type="button" style="padding:12px;border-radius:12px;background:#059669">ใช้รูปแบบนี้</button><button type="button" style="padding:8px">ยกเลิก</button>`;
+        page.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain';
+        box.children[1].appendChild(page);
+        box.children[2].onclick = () => {
+            const err = applyLayout(checked.layout, false);
+            if (err) { showToast(err, 'error'); return; }
+            box.remove();
+            showToast('ใช้รูปแบบใหม่แล้ว ถ้ามีช่องรหัส ให้กำหนดพื้นที่อ่านรหัสหลังสแกนแผ่นแรก', 'success');
+        };
+        box.children[3].onclick = () => box.remove();
+        document.body.appendChild(box);
+    } catch (e) {
+        console.error(e);
+        showToast('อ่านกระดาษคำตอบไม่สำเร็จ: ' + (e.message || e), 'error');
+    }
 }
 
 function renderLayoutInfo() {
