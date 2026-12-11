@@ -74,6 +74,11 @@
             }
         }
     </style>
+<style>
+  #scan-page-bar { display: none; }
+  body.scan-page > header, body.scan-page .set-admin, #tab-btn-scanner { display: none !important; }
+  body.scan-page #scan-page-bar { display: flex; }
+</style>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -158,13 +163,18 @@
         <!-- ===================================================================== -->
         <!-- TAB 1: EXAM & SUBJECTS SETUP                                          -->
         <!-- ===================================================================== -->
+        <div id="scan-page-bar" class="items-center justify-between mb-3">
+            <h1 class="text-lg font-bold text-slate-800">ตรวจข้อสอบ</h1>
+            <a href="#settings" class="text-sm bg-white border border-slate-300 text-slate-700 font-medium rounded-xl px-4 py-2">⚙️ ตั้งค่า</a>
+        </div>
+        <a href="#" class="set-admin block text-center bg-emerald-600 text-white font-bold rounded-2xl py-3 mb-3">← กลับหน้าตรวจข้อสอบ</a>
         <div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-2xl p-3 mb-4">
 <label class="inline-flex items-center bg-emerald-600 text-white text-xs font-medium px-3 py-2 rounded-xl cursor-pointer">อ่านจากกระดาษภายนอก (PDF/รูป)<input type="file" accept=".pdf,application/pdf,image/*" class="hidden" onchange="handleSheetTemplate(event)"></label>
             <label for="set-select" class="text-sm font-bold text-slate-700">ชุดข้อสอบ</label>
             <select id="set-select" onchange="switchSet(this.value)" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
-            <button type="button" onclick="addSet(false)" class="text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl">ชุดใหม่</button>
-            <button type="button" onclick="addSet(true)" class="text-xs bg-slate-100 text-slate-700 px-3 py-2 rounded-xl">ทำสำเนา</button>
-            <button type="button" onclick="deleteSet()" class="text-xs text-rose-600 px-2 py-2">ลบชุด</button>
+            <button type="button" onclick="addSet(false)" class="set-admin text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl">ชุดใหม่</button>
+            <button type="button" onclick="addSet(true)" class="set-admin text-xs bg-slate-100 text-slate-700 px-3 py-2 rounded-xl">ทำสำเนา</button>
+            <button type="button" onclick="deleteSet()" class="set-admin text-xs text-rose-600 px-2 py-2">ลบชุด</button>
         </div>
 
         <section id="tab-setup" class="tab-content space-y-6">
@@ -1971,6 +1981,15 @@ function clearIdRegion() {
 }
 
 
+        // หน้าแรกคือหน้าตรวจข้อสอบ ส่วนจัดการอยู่ที่ #settings
+        function applyScanPage() {
+            const on = location.hash !== '#settings';
+            document.body.classList.toggle('scan-page', on);
+            switchTab(on ? 'scanner' : 'setup');
+            window.scrollTo(0, 0);
+        }
+        window.addEventListener('hashchange', applyScanPage);
+
         window.onload = function() {
             loadFromLocalStorage();
             ensureAnswerKeysPopulated();
@@ -1979,7 +1998,7 @@ function clearIdRegion() {
             lucide.createIcons();
             cloudInit();
             renderLayoutInfo();
-            try { if (sessionStorage.getItem('omr_tab') === 'scanner') switchTab('scanner'); } catch (e) {}
+            applyScanPage();
         };
 
         function loadFromLocalStorage() {
