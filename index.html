@@ -3188,6 +3188,30 @@ function clearIdRegion() {
 
         // กล้องในหน้าเว็บ: ไม่ต้องสลับไปแอปกล้อง ลดโอกาสที่มือถือปิดหน้าเว็บ
         let _camStream = null;
+        // เปิดเฉพาะเลนส์หลัก (1x) ไม่ใช้อัลตราไวด์/เทเลโฟโต/กล้องเสมือนที่สลับเลนส์เอง
+        // เพราะเลนส์ไวด์ทำให้ภาพโค้งเพี้ยน ยิ่งกระดาษเอียงยิ่งผิดตำแหน่ง
+        async function startMainLensCamera() {
+            const size = { width: { ideal: 2560 }, height: { ideal: 1920 } };
+            const gum = v => navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign({}, size, v) });
+            let stream = await gum({ facingMode: { ideal: 'environment' } });
+            try {
+                // ต้องได้สิทธิ์กล้องก่อน ชื่ออุปกรณ์ (label) ถึงจะมา
+                const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+                const main = devs.filter(d => /back|rear|environment/i.test(d.label) && !/ultra|wide|tele|macro|depth|zoom|dual|triple/i.test(d.label));
+                const cur = stream.getVideoTracks()[0].getSettings().deviceId;
+                if (main.length && main[0].deviceId !== cur) {
+                    stream.getTracks().forEach(t => t.stop());
+                    try { stream = await gum({ deviceId: { exact: main[0].deviceId } }); }
+                    catch (e) { stream = await gum({ facingMode: { ideal: 'environment' } }); }
+                }
+            } catch (e) { console.warn('เลือกเลนส์หลักไม่สำเร็จ', e); }
+            try { // ล็อกซูม 1x ถ้าอุปกรณ์รองรับ
+                const t = stream.getVideoTracks()[0];
+                const caps = t.getCapabilities ? t.getCapabilities() : null;
+                if (caps && caps.zoom) await t.applyConstraints({ advanced: [{ zoom: Math.max(caps.zoom.min, 1) }] });
+            } catch (e) {}
+            return stream;
+        }
         async function openInAppCamera(onShot = processPhoto) {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 showToast('เปิดกล้องในแอปไม่ได้ (ต้องเปิดผ่าน https) ให้ใช้ปุ่มอัปโหลดรูปภาพแทน', 'warning');
@@ -3195,8 +3219,7 @@ function clearIdRegion() {
             }
             try {
                 closeInAppCamera();
-                _camStream = await navigator.mediaDevices.getUserMedia({ audio: false,
-                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } } });
+                _camStream = await startMainLensCamera();
                 const box = document.createElement('div');
                 box.id = 'cam-overlay';
                 box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column';
