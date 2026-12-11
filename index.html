@@ -558,6 +558,10 @@
                         </h2>
                         <p class="text-xs text-slate-500 mt-0.5">อัปโหลดไฟล์ภาพกระดาษคำตอบ ถ่ายภาพจากกล้อง หรือกดปุ่มทดสอบด้วยภาพจำลองได้ทันที</p>
                     </div>
+                    <div class="flex items-center gap-2">
+                        <label for="inspector-name" class="text-xs font-medium text-slate-600 whitespace-nowrap">ผู้ตรวจ</label>
+                        <input type="text" id="inspector-name" maxlength="40" placeholder="กรอกชื่อผู้ตรวจ" oninput="setInspector(this.value)" class="w-44 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
 
                     <div class="flex flex-wrap items-center gap-2.5">
 
@@ -712,6 +716,9 @@
                     </div>
 
                     <div class="flex items-center gap-2.5">
+                        <button onclick="toggleAuditLog()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                            <i data-lucide="history" class="w-4 h-4"></i> ประวัติการตรวจ (Log)
+                        </button>
                         <button onclick="clearAllResults()" class="inline-flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
                             <i data-lucide="trash-2" class="w-4 h-4"></i> ล้างประวัติทั้งหมด
                         </button>
@@ -721,6 +728,19 @@
                         <button onclick="exportPublicSheet()" id="btn-export-public" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-xl transition-colors shadow-sm">
                             <i data-lucide="share-2" class="w-4 h-4"></i> ส่งออกเป็น Google Sheets (สาธารณะ)
                         </button>
+                    </div>
+                </div>
+
+                <div id="audit-log-box" class="hidden mt-4 border border-slate-200 rounded-xl overflow-hidden">
+                    <div class="flex items-center justify-between bg-slate-50 px-3 py-2 border-b border-slate-200">
+                        <span class="text-xs font-semibold text-slate-700">ประวัติการใช้งาน (<span id="audit-log-count">0</span> รายการ, เก็บล่าสุด 500)</span>
+                        <button onclick="exportAuditCSV()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">ส่งออก CSV</button>
+                    </div>
+                    <div class="max-h-72 overflow-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-white sticky top-0 text-slate-500"><tr><th class="py-2 px-3">เวลา</th><th class="py-2 px-3">ผู้ตรวจ</th><th class="py-2 px-3">การกระทำ</th><th class="py-2 px-3">รายละเอียด</th></tr></thead>
+                            <tbody id="audit-log-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
                     </div>
                 </div>
 
@@ -1018,12 +1038,14 @@ function cloudConfigPayload() {
         layout: sheetLayout,
         sets: appState.sets,
         resultSet: appState.resultSet,
-        deletedSets: appState.deletedSets || []
+        deletedSets: appState.deletedSets || [],
+        logs: appState.logs || []
     };
 }
 
 // รวมชุดข้อสอบของชีตกับของเครื่องนี้: ชุดที่แก้ล่าสุดชนะ ชุดที่ลบแล้วไม่กลับมา
 function mergeCloudSets(cfg) {
+    if (cfg) mergeLogs(cfg.logs);
     if (!cfg || !Array.isArray(cfg.sets) || !cfg.sets.length) return false;
     const gone = new Set([...(appState.deletedSets || []), ...(cfg.deletedSets || [])]);
     const byId = new Map(cfg.sets.map(x => [x.id, x]));
@@ -1045,6 +1067,53 @@ function mergeCloudSets(cfg) {
     }
     return true;
 }
+
+// ---------- ผู้ตรวจ + ประวัติการใช้งาน (audit log) ----------
+const INSPECTOR_KEY = 'smart_omr_inspector';
+const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function getInspector() { try { return (localStorage.getItem(INSPECTOR_KEY) || '').trim(); } catch (e) { return ''; } }
+function setInspector(v) { try { localStorage.setItem(INSPECTOR_KEY, String(v).trim()); } catch (e) {} }
+function logEvent(action, detail) {
+    if (!Array.isArray(appState.logs)) appState.logs = [];
+    appState.logs.push({
+        id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        t: Date.now(), who: getInspector() || '(ไม่ระบุชื่อ)',
+        action: action, detail: detail || '', exam: appState.examName || ''
+    });
+    if (appState.logs.length > 500) appState.logs = appState.logs.slice(-500);
+}
+function mergeLogs(remoteLogs) {
+    if (!Array.isArray(remoteLogs)) return;
+    const m = new Map();
+    remoteLogs.concat(appState.logs || []).forEach(l => { if (l && l.id) m.set(l.id, l); });
+    appState.logs = [...m.values()].sort((a, b) => a.t - b.t).slice(-500);
+}
+function renderAuditLog() {
+    const body = document.getElementById('audit-log-body');
+    if (!body) return;
+    const logs = (appState.logs || []).slice().reverse();
+    document.getElementById('audit-log-count').textContent = logs.length;
+    body.innerHTML = logs.map(l => `<tr>
+        <td class="py-1.5 px-3 whitespace-nowrap text-slate-500">${escHtml(new Date(l.t).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'medium' }))}</td>
+        <td class="py-1.5 px-3 font-medium text-slate-800">${escHtml(l.who)}</td>
+        <td class="py-1.5 px-3 text-slate-700">${escHtml(l.action)}</td>
+        <td class="py-1.5 px-3 text-slate-500">${escHtml(l.detail)}</td></tr>`).join('') ||
+        '<tr><td colspan="4" class="py-6 text-center text-slate-400">ยังไม่มีประวัติ</td></tr>';
+}
+function toggleAuditLog() {
+    const box = document.getElementById('audit-log-box');
+    box.classList.toggle('hidden');
+    if (!box.classList.contains('hidden')) renderAuditLog();
+}
+function exportAuditCSV() {
+    const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+    const rows = ['เวลา,ผู้ตรวจ,การกระทำ,รายละเอียด,ชุดข้อสอบ'];
+    (appState.logs || []).forEach(l => rows.push([q(new Date(l.t).toLocaleString('th-TH')), q(l.who), q(l.action), q(l.detail), q(l.exam)].join(',')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'omr-log.csv'; a.click();
+}
+document.addEventListener('DOMContentLoaded', () => { const el = document.getElementById('inspector-name'); if (el) el.value = getInspector(); });
 
 // รหัสตรวจเฉลย 4 ตัว คำนวณจากเฉลยทุกข้อของชุดที่เปิดอยู่ ใช้เทียบข้ามเครื่องได้
 function keyFingerprint() {
@@ -2422,8 +2491,11 @@ function clearIdRegion() {
             updateKeyFingerprint();
         }
 
+        let _keyLogT = 0;
         function setAnswerKey(qNum, choiceIdx) {
             appState.answerKeys[qNum] = choiceIdx;
+            if (Date.now() - _keyLogT > 30000) logEvent('แก้เฉลย', `ชุด "${appState.examName}" (เริ่มที่ข้อ ${qNum}, รหัสก่อนแก้ ${keyFingerprint()})`);
+            _keyLogT = Date.now();
             renderAnswerKeyGrid();
             saveToLocalStorage(false);
         }
@@ -2434,6 +2506,8 @@ function clearIdRegion() {
                 appState.answerKeys[i] = Math.floor(Math.random() * sheetLayout.choices);
             }
             renderAnswerKeyGrid();
+            saveToLocalStorage(false);
+            logEvent('สุ่มเฉลยทดสอบ', `ชุด "${appState.examName}"`);
             saveToLocalStorage(false);
             showToast('สุ่มเฉลยคำตอบใหม่เรียบร้อยแล้ว', 'info');
         }
@@ -3212,6 +3286,7 @@ function clearIdRegion() {
                 if (multi.length) msg += `\nฝนเกิน 1 ช่อง (คงเฉลยเดิม): ข้อ ${multi.join(', ')}`;
                 if (!confirm(msg + '\n\nนำเข้าเฉลยนี้หรือไม่?')) return;
                 ok.forEach(r => { appState.answerKeys[r.q] = r.filledIndices[0]; });
+                logEvent('นำเข้าเฉลยจากรูป', `${ok.length} ข้อ ชุด "${appState.examName}"`);
                 saveToLocalStorage(false);
                 renderAnswerKeyGrid();
                 showToast(`นำเข้าเฉลย ${ok.length} ข้อแล้ว กรุณาตรวจทานอีกครั้ง`, 'success');
@@ -3840,6 +3915,11 @@ function clearIdRegion() {
         // =========================================================================
         function saveCurrentScanResult() {
             if (!currentScanData) return;
+            if (!getInspector()) {
+                showToast('กรุณากรอกชื่อผู้ตรวจก่อนบันทึกผล', 'warning');
+                const ip = document.getElementById('inspector-name'); if (ip) ip.focus();
+                return;
+            }
             if (currentScanData.lowConfidence && !window._confirmLowConfidence) {
                 window._confirmLowConfidence = true;
                 showToast('ภาพนี้หาจุดมาร์คไม่ครบ ตรวจดูผลให้แน่ใจแล้วกดบันทึกอีกครั้งเพื่อยืนยัน', 'warning');
@@ -3856,11 +3936,14 @@ function clearIdRegion() {
                 ...currentScanData,
                 studentId: editedId,
                 studentName: matchedStudent ? matchedStudent.name : 'ไม่ระบุชื่อในระบบ',
-                studentRoom: matchedStudent ? (matchedStudent.room || '-') : '-'
+                studentRoom: matchedStudent ? (matchedStudent.room || '-') : '-',
+                inspector: getInspector(),
+                savedAt: Date.now()
             };
 
             appState.results.unshift(record);
             appState.resultSet[record.id] = appState.activeSetId;
+            logEvent('บันทึกผลตรวจ', `${editedId} ${record.studentName} คะแนน ${record.totalScore}/${record.maxScore}${record.lowConfidence ? ' (หามุมไม่ครบ ยืนยันแล้ว)' : ''}`);
             cloudCall('addResults', { results: [record] }).catch(cloudError);
             saveToLocalStorage(false);
             updateHeaderSummaries();
@@ -3872,6 +3955,8 @@ function clearIdRegion() {
         }
 
         function deleteResultRecord(id) {
+            const _r = appState.results.find(r => r.id === id);
+            logEvent('ลบผลตรวจ', _r ? `${_r.studentId} ${_r.studentName || ''} (${_r.totalScore}/${_r.maxScore}) ผู้ตรวจเดิม ${_r.inspector || '-'}` : id);
             appState.results = appState.results.filter(r => r.id !== id);
             cloudCall('deleteResult', { id: id }).catch(cloudError);
             saveToLocalStorage(false);
@@ -3885,6 +3970,7 @@ function clearIdRegion() {
             if (!mine.length || !confirm(`ลบผลตรวจ ${mine.length} รายการของชุด "${appState.examName}" ใช่หรือไม่?`)) return;
             appState.results = appState.results.filter(r => !mine.includes(r));
             mine.forEach(r => cloudCall('deleteResult', { id: r.id }).catch(cloudError));
+            logEvent('ล้างผลตรวจทั้งชุด', `${mine.length} รายการ`);
             saveToLocalStorage(false);
             updateHeaderSummaries();
             populateResultsRoomFilter();
@@ -3928,6 +4014,7 @@ function clearIdRegion() {
             headHtml += `
                 <th class="py-3 px-4 text-center">คะแนนรวม</th>
                 <th class="py-3 px-4 text-center">ถูก / ผิด</th>
+                <th class="py-3 px-4">ผู้ตรวจ</th>
                 <th class="py-3 px-4 text-right">จัดการ</th>
             `;
             thead.innerHTML = headHtml;
@@ -3986,6 +4073,7 @@ function clearIdRegion() {
                         <span class="text-emerald-600 font-semibold">${rec.correctCount}</span> / 
                         <span class="text-rose-600 font-semibold">${rec.wrongCount}</span>
                     </td>
+                    <td class="py-3 px-4 text-xs text-slate-600">${escHtml(rec.inspector || '-')}</td>
                     <td class="py-3 px-4 text-right">
                         <button onclick="deleteResultRecord('${rec.id}')" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors" title="ลบรายการนี้">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -4009,7 +4097,7 @@ function clearIdRegion() {
             appState.subjects.forEach(sub => {
                 headers.push(`${sub.name} (คะแนน)`);
             });
-            headers.push('คะแนนรวม', 'คะแนนเต็ม', 'ตอบถูก (ข้อ)', 'ตอบผิด (ข้อ)', 'ไม่ฝน/โมฆะ (ข้อ)', 'เวลาที่ตรวจ');
+            headers.push('คะแนนรวม', 'คะแนนเต็ม', 'ตอบถูก (ข้อ)', 'ตอบผิด (ข้อ)', 'ไม่ฝน/โมฆะ (ข้อ)', 'เวลาที่ตรวจ', 'ผู้ตรวจ');
 
             const rows = [headers.join(',')];
 
@@ -4028,7 +4116,7 @@ function clearIdRegion() {
                     const foundSub = rec.subjectScores.find(s => s.id === sub.id || s.name === sub.name);
                     row.push(foundSub ? foundSub.score : 0);
                 });
-                row.push(rec.totalScore, rec.maxScore, rec.correctCount, rec.wrongCount, rec.invalidCount, `"${rec.timestamp}"`);
+                row.push(rec.totalScore, rec.maxScore, rec.correctCount, rec.wrongCount, rec.invalidCount, `"${rec.timestamp}"`, `"${String(rec.inspector || '-').replace(/"/g, '""')}"`);
                 rows.push(row.join(','));
             });
 
