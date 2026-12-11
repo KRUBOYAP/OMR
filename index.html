@@ -1665,10 +1665,47 @@ async function handleSheetTemplate(event) {
             const err = applyLayout(checked.layout, false);
             if (err) { alert(err); return; }
             box.remove();
-            showToast('ใช้รูปแบบใหม่แล้ว ถ้ามีช่องรหัส ให้กำหนดพื้นที่อ่านรหัสหลังสแกนแผ่นแรก', 'success');
+            showToast('ใช้รูปแบบใหม่และจุดอ่านรหัสแล้ว', 'success');
         };
         box.children[3].onclick = () => box.remove();
         document.body.appendChild(box);
+
+        // ลากกรอบกำหนดจุดอ่านรหัสนักเรียน (OCR) บนภาพตัวอย่าง
+        const base = document.createElement('canvas');
+        base.width = page.width; base.height = page.height;
+        base.getContext('2d').drawImage(page, 0, 0);
+        let region = Object.assign({}, sheetLayout.studentIdRegion || { x: 674, y: 3, w: 116, h: 78 });
+        const drawRegion = () => {
+            g.drawImage(base, 0, 0);
+            g.strokeStyle = '#2563eb'; g.lineWidth = 6;
+            g.strokeRect(region.x * 2, region.y * 2, region.w * 2, region.h * 2);
+            checked.layout.studentIdRegion = Object.assign({}, region);
+        };
+        const at = ev => {
+            const r = page.getBoundingClientRect();
+            const k = Math.min(r.width / page.width, r.height / page.height);
+            const clamp = (v, max) => Math.max(0, Math.min(max, v));
+            return { x: clamp((ev.clientX - r.left - (r.width - page.width * k) / 2) / k / 2, 794),
+                     y: clamp((ev.clientY - r.top - (r.height - page.height * k) / 2) / k / 2, 1123) };
+        };
+        let start = null, previous = null;
+        page.style.touchAction = 'none';
+        page.style.cursor = 'crosshair';
+        page.onpointerdown = ev => { start = at(ev); previous = region; page.setPointerCapture(ev.pointerId); };
+        page.onpointermove = ev => {
+            if (!start) return;
+            const p = at(ev);
+            region = { x: Math.round(Math.min(start.x, p.x)), y: Math.round(Math.min(start.y, p.y)),
+                       w: Math.round(Math.abs(p.x - start.x)), h: Math.round(Math.abs(p.y - start.y)) };
+            drawRegion();
+        };
+        page.onpointerup = page.onpointercancel = () => {
+            if (!start) return;
+            start = null;
+            if (region.w < 30 || region.h < 10 || region.w > 500 || region.h > 250) { region = previous; drawRegion(); }
+        };
+        drawRegion();
+        box.children[0].textContent += ' · ลากกรอบสีน้ำเงินคลุมรหัสนักเรียน';
     } catch (e) {
         console.error(e);
         showToast('อ่านกระดาษคำตอบไม่สำเร็จ: ' + (e.message || e), 'error');
