@@ -1531,7 +1531,15 @@ async function exportPublicSheet() {
         op.className = 'bg-white border border-emerald-300 text-emerald-700 font-medium px-3 py-1.5 rounded-lg';
         row.append(inp, cp, op);
         box.append(msg, row);
-        showToast('ส่งออกเป็น Google Sheets สาธารณะเรียบร้อยแล้ว', 'success');
+        if (d.warning) {
+            const w = document.createElement('p');
+            w.className = 'mt-2 text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5';
+            w.textContent = 'สร้างไฟล์แล้ว แต่ยังไม่ได้เปิดแชร์ให้ทุกคน: ' + d.warning + ' (เปิดไฟล์แล้วกด แชร์ > ทุกคนที่มีลิงก์ > ผู้ดู ด้วยตนเองได้)';
+            box.append(w);
+            showToast('สร้างไฟล์แล้ว แต่ตั้งแชร์สาธารณะไม่สำเร็จ', 'warning');
+        } else {
+            showToast('ส่งออกเป็น Google Sheets สาธารณะเรียบร้อยแล้ว', 'success');
+        }
     } catch (e) {
         console.error(e);
         showToast('ส่งออกไม่สำเร็จ: ' + (e.message || e) + ' (ตรวจว่าอัปเดต Code.gs เป็นเวอร์ชันใหม่และ deploy แล้ว)', 'error');
