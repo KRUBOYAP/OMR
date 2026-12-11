@@ -3235,6 +3235,16 @@ function clearIdRegion() {
          * 4. Pixel Density Sampling at Student ID & Question Bubble ROIs
          * 5. Scoring & Visual Overlay Rendering
          */
+        function rotateCanvasBy(src, deg) {
+            const sw = src.width, sh = src.height, swap = deg === 90 || deg === 270;
+            const c = document.createElement('canvas');
+            c.width = swap ? sh : sw; c.height = swap ? sw : sh;
+            const g = c.getContext('2d');
+            g.translate(c.width / 2, c.height / 2);
+            g.rotate(deg * Math.PI / 180);
+            g.drawImage(src, -sw / 2, -sh / 2);
+            return c;
+        }
         function processOMRImage(img, opts = {}) {
             const workCanvas = document.createElement('canvas');
             const maxDim = 1200;
@@ -3249,7 +3259,19 @@ function clearIdRegion() {
             const binary = binarizeImage(gray, workCanvas.width, workCanvas.height);
 
             // Detect 4 corner fiducial markers
-            const detectedCorners = findFourCornerMarkers(binary, workCanvas.width, workCanvas.height);
+            let detectedCorners = findFourCornerMarkers(binary, workCanvas.width, workCanvas.height);
+
+            // ถ่ายแนวนอน/กลับหัว: หามุมไม่เจอ ลองหมุนภาพ 90/270/180 องศา แล้วประมวลผลใหม่ด้วยภาพที่หมุนแล้ว
+            if (!detectedCorners && !opts._rot) {
+                for (const deg of [90, 270, 180]) {
+                    const rw = rotateCanvasBy(workCanvas, deg);
+                    const rb = binarizeImage(toGrayscale(rw.getContext('2d').getImageData(0, 0, rw.width, rw.height)), rw.width, rw.height);
+                    if (findFourCornerMarkers(rb, rw.width, rw.height)) {
+                        showToast('หมุนภาพให้ตรงอัตโนมัติแล้ว (' + deg + '°)', 'info');
+                        return processOMRImage(rotateCanvasBy(img, deg), Object.assign({}, opts, { _rot: true }));
+                    }
+                }
+            }
 
             // Rectify image onto standardized SHEET_W x SHEET_H canvas
             const rectCanvas = document.createElement('canvas');
