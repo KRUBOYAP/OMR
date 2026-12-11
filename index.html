@@ -588,8 +588,8 @@
                         <span class="font-medium">ความไวในการตรวจจับรอยฝน (Threshold):</span>
                     </div>
                     <div class="flex items-center gap-3 flex-1 max-w-xs">
-                        <input type="range" id="threshold-slider" min="20" max="75" value="42" oninput="updateThresholdLabel(this.value)" class="w-full accent-indigo-600 cursor-pointer">
-                        <span id="threshold-val-label" class="text-xs font-bold text-indigo-700 w-10 text-right">42%</span>
+                        <input type="range" id="threshold-slider" min="15" max="75" value="30" oninput="updateThresholdLabel(this.value)" class="w-full accent-indigo-600 cursor-pointer">
+                        <span id="threshold-val-label" class="text-xs font-bold text-indigo-700 w-10 text-right">30%</span>
                     </div>
                     <div class="flex items-center gap-4 text-[11px] text-slate-500">
                         <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> ถูก</span>
@@ -3294,6 +3294,7 @@ function clearIdRegion() {
                 });
             }
             const thresholdRatio = Number(document.getElementById('threshold-slider').value) / 100;
+            const markMin = Math.max(0.08, thresholdRatio * 0.5);
 
             const totalQ = getTotalQuestions();
             const coords = getSheetCoordinates(totalQ);
@@ -3304,13 +3305,12 @@ function clearIdRegion() {
             for (let col = 0; col < coords.studentIdBubbles.length; col++) {
                 const colB = coords.studentIdBubbles[col];
                 const paper = estimatePaperLevel(rectGray, SHEET_W, SHEET_H, colB[0].x - 14, colB[0].y - 12, colB[9].x + 14, colB[9].y + 12);
-                const darkThr = paper * 0.60;
-                const ds = colB.map(b => measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, b.x, b.y, b.r * 0.72, darkThr));
+                const ds = ink_relative(colB.map(b => measureBubbleInk(rectGray, SHEET_W, SHEET_H, b.x, b.y, b.r * 0.72, paper)));
                 let top = 0;
                 for (let i = 1; i < 10; i++) if (ds[i] > ds[top]) top = i;
                 let second = 0;
                 for (let i = 0; i < 10; i++) if (i !== top && ds[i] > second) second = ds[i];
-                const clear = ds[top] > 0.35 && !(second > 0.35 && second > ds[top] * 0.6);
+                const clear = ds[top] > markMin && !(second > markMin && second > ds[top] * 0.6);
                 readStudentId += clear ? String(top) : '?';
             }
 
@@ -3326,14 +3326,13 @@ function clearIdRegion() {
 
                 // Paper brightness of this row -> mark threshold follows lighting / shadows
                 const paper = estimatePaperLevel(rectGray, SHEET_W, SHEET_H, bubbles[0].x - 14, bubbles[0].y - 11, bubbles[bubbles.length - 1].x + 14, bubbles[bubbles.length - 1].y + 11);
-                const darkThr = paper * 0.60;
-                const darks = bubbles.map(b => measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, b.x, b.y, b.r * 0.72, darkThr));
+                const darks = ink_relative(bubbles.map(b => measureBubbleInk(rectGray, SHEET_W, SHEET_H, b.x, b.y, b.r * 0.72, paper)));
                 const rowMax = Math.max(...darks);
 
                 darks.forEach((darkness, idx) => {
                     // must pass the slider threshold AND be a real mark relative to the row's darkest bubble
                     // (a light smudge/erasure next to a solid mark is not counted as a second answer)
-                    if (darkness >= thresholdRatio && darkness >= rowMax * 0.5) {
+                    if (darkness >= markMin && darkness >= rowMax * 0.5) {
                         filledIndices.push(idx);
                     }
                 });
@@ -3687,6 +3686,35 @@ function clearIdRegion() {
             const target = n * 0.9;
             for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= target) return Math.max(v, 110); }
             return 235;
+        }
+
+        // วัด "ปริมาณหมึก/ดินสอ" ในวงกลมแบบต่อเนื่อง 0..1 เทียบกับระดับกระดาษ
+        // พิกเซลที่เข้มกว่ากระดาษเล็กน้อยก็นับบางส่วน ทำให้รอยฝนจางยังได้ค่า
+        // เข้มถึง 50% ของกระดาษ = 1.0, จางกว่ากระดาษ ~6% ลงไป = 0
+        function measureBubbleInk(gray, w, h, cx, cy, radius, paper) {
+            const hi = paper * 0.94, lo = paper * 0.50;
+            let sum = 0, total = 0;
+            const rSq = radius * radius;
+            const xMin = Math.max(0, Math.floor(cx - radius)), xMax = Math.min(w - 1, Math.ceil(cx + radius));
+            const yMin = Math.max(0, Math.floor(cy - radius)), yMax = Math.min(h - 1, Math.ceil(cy + radius));
+            for (let y = yMin; y <= yMax; y++) {
+                for (let x = xMin; x <= xMax; x++) {
+                    const dx = x - cx, dy = y - cy;
+                    if (dx * dx + dy * dy <= rSq) {
+                        total++;
+                        const g = gray[y * w + x];
+                        if (g < hi) sum += (g <= lo) ? 1 : (hi - g) / (hi - lo);
+                    }
+                }
+            }
+            return total > 0 ? sum / total : 0;
+        }
+
+        // ลบค่าพื้นฐานของแถว (วงที่ว่าง) ออก เพื่อตัดผลของเงา/ลายกระดาษ/ขอบวงพิมพ์
+        function ink_relative(vals) {
+            const s = vals.slice().sort((a, b) => a - b);
+            const base = s[Math.floor((s.length - 1) / 2)];
+            return vals.map(v => Math.max(0, v - base));
         }
 
         // Sample darkness inside circular bubble ROI
