@@ -158,6 +158,14 @@
         <!-- ===================================================================== -->
         <!-- TAB 1: EXAM & SUBJECTS SETUP                                          -->
         <!-- ===================================================================== -->
+        <div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-2xl p-3 mb-4">
+            <label for="set-select" class="text-sm font-bold text-slate-700">ชุดข้อสอบ</label>
+            <select id="set-select" onchange="switchSet(this.value)" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+            <button type="button" onclick="addSet(false)" class="text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl">ชุดใหม่</button>
+            <button type="button" onclick="addSet(true)" class="text-xs bg-slate-100 text-slate-700 px-3 py-2 rounded-xl">ทำสำเนา</button>
+            <button type="button" onclick="deleteSet()" class="text-xs text-rose-600 px-2 py-2">ลบชุด</button>
+        </div>
+
         <section id="tab-setup" class="tab-content space-y-6">
             <!-- Guide Banner -->
             <div class="bg-indigo-50 border border-indigo-100 rounded-2xl p-4 flex items-start gap-3">
@@ -1305,7 +1313,7 @@ window.addEventListener('afterprint', () => {
 // ---------- ส่งออกคะแนนเป็น Google Sheets สาธารณะ ----------
 function buildScoreTable() {
     const roomFilter = document.getElementById('filter-results-room')?.value || '';
-    const items = appState.results.map(rec => {
+    const items = setResults().map(rec => {
         const stu = findStudentById(rec.studentId);
         return {
             rec,
@@ -1332,7 +1340,7 @@ function buildScoreTable() {
 
 async function exportPublicSheet() {
     if (!cloud.url) { showToast('ต้องเชื่อมต่อ Google Sheets ในหน้าตั้งค่าก่อน', 'warning'); return; }
-    if (!appState.results.length) { showToast('ยังไม่มีข้อมูลคะแนนสำหรับส่งออกครับ', 'warning'); return; }
+    if (!setResults().length) { showToast('ยังไม่มีข้อมูลคะแนนสำหรับส่งออกครับ', 'warning'); return; }
     const t = buildScoreTable();
     if (!t.rows.length) { showToast('ไม่มีผลคะแนนในห้องที่เลือก', 'warning'); return; }
     if (!confirm('ไฟล์ที่สร้างจะ "ใครก็ตามที่มีลิงก์ดูได้" ซึ่งมีชื่อและคะแนนนักเรียน ต้องการดำเนินการต่อหรือไม่?')) return;
@@ -1747,6 +1755,7 @@ function clearIdRegion() {
         window.onload = function() {
             loadFromLocalStorage();
             ensureAnswerKeysPopulated();
+            ensureSets();
             renderAll();
             lucide.createIcons();
             cloudInit();
@@ -1776,6 +1785,7 @@ function clearIdRegion() {
 
         function saveToLocalStorage(showNotification = false) {
             try {
+                if (appState.sets) storeActiveSet();
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
                 if (!window._cloudPulling) scheduleCloudSync();
                 if (showNotification) {
@@ -1870,6 +1880,76 @@ function clearIdRegion() {
             }, 3000);
         }
 
+        // ---------- หลายชุดข้อสอบ / กระดาษคำตอบ ----------
+        const copyOf = v => JSON.parse(JSON.stringify(v));
+        function snapshotSet(id) {
+            return copyOf({ id, examName: appState.examName, choiceType: appState.choiceType,
+                subjects: appState.subjects, answerKeys: appState.answerKeys, layout: sheetLayout });
+        }
+        function ensureSets() {
+            appState.resultSet = appState.resultSet || {};
+            if (!Array.isArray(appState.sets) || !appState.sets.length) {
+                appState.activeSetId = 'set_' + Date.now();
+                appState.sets = [snapshotSet(appState.activeSetId)];
+            }
+        }
+        function setResults() {
+            if (!appState.sets) return appState.results;
+            return appState.results.filter(r => (appState.resultSet[r.id] || appState.sets[0].id) === appState.activeSetId);
+        }
+        function storeActiveSet() {
+            const i = appState.sets.findIndex(x => x.id === appState.activeSetId);
+            if (i >= 0) appState.sets[i] = snapshotSet(appState.activeSetId);
+        }
+        function loadSet(set) {
+            const d = copyOf(set);
+            appState.activeSetId = d.id;
+            appState.examName = d.examName;
+            appState.choiceType = d.choiceType;
+            appState.subjects = d.subjects;
+            appState.answerKeys = d.answerKeys;
+            sheetLayout = d.layout;
+            try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(sheetLayout)); } catch (e) {}
+            // ล้างภาพที่สแกนค้าง กันบันทึกคะแนนผิดชุด
+            currentScanData = null; lastScannedImageObj = null; window._lastRect = null; window._idWarp = null;
+            document.getElementById('btn-save-scan').disabled = true;
+            document.getElementById('scanner-result-canvas').classList.add('hidden');
+            document.getElementById('scanner-placeholder').classList.remove('hidden');
+            document.getElementById('scan-status-badge').textContent = 'รอการสแกนภาพ';
+            ensureAnswerKeysPopulated();
+            saveToLocalStorage(false);
+            renderAll();
+            renderLayoutInfo();
+        }
+        function switchSet(id) {
+            storeActiveSet();
+            const set = appState.sets.find(x => x.id === id);
+            if (set) loadSet(set);
+        }
+        function addSet(duplicate) {
+            storeActiveSet();
+            const set = snapshotSet('set_' + Date.now());
+            set.examName = duplicate ? appState.examName + ' (สำเนา)' : 'ชุดที่ ' + (appState.sets.length + 1);
+            if (!duplicate) set.answerKeys = {};
+            appState.sets.push(set);
+            loadSet(set);
+            showToast(`สร้าง "${set.examName}" แล้ว ตั้งชื่อและเฉลยได้ในแท็บตั้งค่า`, 'success');
+        }
+        function deleteSet() {
+            if (appState.sets.length < 2) { showToast('ต้องมีอย่างน้อย 1 ชุด', 'warning'); return; }
+            if (setResults().length) { showToast('ชุดนี้มีผลตรวจอยู่ ให้ส่งออกและล้างผลตรวจก่อนลบชุด', 'warning'); return; }
+            if (!confirm(`ลบชุด "${appState.examName}" ใช่หรือไม่?`)) return;
+            appState.sets = appState.sets.filter(x => x.id !== appState.activeSetId);
+            loadSet(appState.sets[0]);
+        }
+        function renderSetBar() {
+            const sel = document.getElementById('set-select');
+            if (!sel || !appState.sets) return;
+            sel.innerHTML = '';
+            appState.sets.forEach(x => sel.add(new Option((x.id === appState.activeSetId ? appState.examName : x.examName) || 'ไม่ระบุชื่อ', x.id)));
+            sel.value = appState.activeSetId;
+        }
+
         function renderAll() {
             document.getElementById('input-exam-name').value = appState.examName;
             document.getElementById('select-choice-label').value = appState.choiceType;
@@ -1887,6 +1967,7 @@ function clearIdRegion() {
             const totalQ = getTotalQuestions();
             const totalScore = getTotalMaxScore();
 
+            renderSetBar();
             document.getElementById('header-exam-name').textContent = appState.examName || 'ไม่ระบุชื่อการสอบ';
             document.getElementById('header-total-q').textContent = totalQ;
             document.getElementById('header-total-score').textContent = totalScore;
@@ -1897,7 +1978,7 @@ function clearIdRegion() {
             document.getElementById('scanned-max-score').textContent = totalScore;
             document.getElementById('results-exam-title').textContent = appState.examName;
             document.getElementById('badge-students-count').textContent = appState.students.length;
-            document.getElementById('badge-results-count').textContent = appState.results.length;
+            document.getElementById('badge-results-count').textContent = setResults().length;
         }
 
         // =========================================================================
@@ -3422,6 +3503,7 @@ function clearIdRegion() {
             };
 
             appState.results.unshift(record);
+            appState.resultSet[record.id] = appState.activeSetId;
             cloudCall('addResults', { results: [record] }).catch(cloudError);
             saveToLocalStorage(false);
             updateHeaderSummaries();
@@ -3442,9 +3524,10 @@ function clearIdRegion() {
         }
 
         function clearAllResults() {
-            if (appState.results.length === 0) return;
-            appState.results = [];
-            cloudCall('clearResults').catch(cloudError);
+            const mine = setResults();
+            if (!mine.length || !confirm(`ลบผลตรวจ ${mine.length} รายการของชุด "${appState.examName}" ใช่หรือไม่?`)) return;
+            appState.results = appState.results.filter(r => !mine.includes(r));
+            mine.forEach(r => cloudCall('deleteResult', { id: r.id }).catch(cloudError));
             saveToLocalStorage(false);
             updateHeaderSummaries();
             populateResultsRoomFilter();
@@ -3459,7 +3542,7 @@ function clearIdRegion() {
 
             const rooms = new Set();
             appState.students.forEach(s => { if (s.room && s.room !== '-') rooms.add(s.room); });
-            appState.results.forEach(r => { if (r.studentRoom && r.studentRoom !== '-') rooms.add(r.studentRoom); });
+            setResults().forEach(r => { if (r.studentRoom && r.studentRoom !== '-') rooms.add(r.studentRoom); });
 
             roomSel.innerHTML = '<option value="">ทุกห้องเรียน</option>';
             Array.from(rooms).sort().forEach(rm => {
@@ -3495,7 +3578,7 @@ function clearIdRegion() {
             const search = (document.getElementById('filter-results-search')?.value || '').toLowerCase().trim();
             const roomFilter = document.getElementById('filter-results-room')?.value || '';
 
-            const filteredResults = appState.results.filter(rec => {
+            const filteredResults = setResults().filter(rec => {
                 const liveStu = findStudentById(rec.studentId);
                 const displayName = liveStu ? liveStu.name : (rec.studentName || 'ไม่ระบุชื่อในระบบ');
                 const displayRoom = liveStu ? (liveStu.room || '-') : (rec.studentRoom || '-');
@@ -3559,7 +3642,7 @@ function clearIdRegion() {
         }
 
         function exportResultsCSV() {
-            if (appState.results.length === 0) {
+            if (setResults().length === 0) {
                 showToast('ยังไม่มีข้อมูลคะแนนสำหรับส่งออกครับ', 'warning');
                 return;
             }
@@ -3573,7 +3656,7 @@ function clearIdRegion() {
 
             const rows = [headers.join(',')];
 
-            appState.results.forEach((rec, idx) => {
+            setResults().forEach((rec, idx) => {
                 const liveStu = findStudentById(rec.studentId);
                 const displayName = liveStu ? liveStu.name : (rec.studentName || 'ไม่ระบุชื่อในระบบ');
                 const displayRoom = liveStu ? (liveStu.room || '-') : (rec.studentRoom || '-');
