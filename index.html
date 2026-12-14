@@ -739,7 +739,11 @@
                         <p class="text-xs text-slate-500 mt-0.5">ชุดข้อสอบ: <span id="results-exam-title" class="font-semibold text-slate-700">สอบกลางภาค 1/2569</span></p>
                     </div>
 
-                    <div class="flex items-center gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <span id="results-refresh-status" class="text-[11px] text-slate-400">รีเฟรชอัตโนมัติทุก 10 วินาที</span>
+                        <button onclick="refreshResultsNow(true)" id="btn-refresh-results" class="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i> <span id="btn-refresh-results-label">รีเฟรช</span>
+                        </button>
                         <button onclick="toggleAuditLog()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
                             <i data-lucide="history" class="w-4 h-4"></i> ประวัติการตรวจ (Log)
                         </button>
@@ -1632,6 +1636,66 @@ window.addEventListener('afterprint', () => {
     }
 });
 
+
+// ---------- รีเฟรชตารางสรุปผลอัตโนมัติ (ทำงานเฉพาะตอนอยู่ในหน้า "สรุปผลและส่งออก") ----------
+const RESULTS_REFRESH_MS = 10000;
+let _resTimer = null, _resRefreshing = false;
+function resultsTabVisible() {
+    const el = document.getElementById('tab-results');
+    return !!el && !el.classList.contains('hidden');
+}
+async function pullResultsFromCloud() {
+    if (!cloud.url || _syncPending || window._cloudPulling) return false;
+    const d = await cloudCall('load');
+    if (!d || !Array.isArray(d.results)) return false;
+    if (_syncPending || window._cloudPulling) return false; // ระหว่างรอมีการแก้ในเครื่อง ให้รอบซิงก์จัดการ
+    const before = JSON.stringify((appState.results || []).map(r => r.id));
+    const delSet = new Set(pendingDeletes());
+    const serverRes = d.results.filter(r => !delSet.has(r.id));
+    const serverIds = new Set(serverRes.map(r => r.id));
+    const pend = new Set(pendingIds());
+    const localOnly = (appState.results || []).filter(r => pend.has(r.id) && !serverIds.has(r.id) && !delSet.has(r.id));
+    appState.pendingResultIds = pendingIds().filter(id => !serverIds.has(id) && !delSet.has(id));
+    appState.results = localOnly.concat(serverRes.slice().reverse());
+    persistQuiet();
+    if (localOnly.length) {
+        cloudCall('addResults', { results: localOnly.slice().reverse() })
+            .then(r => { if (r) unmarkPending(localOnly.map(x => x.id)); }).catch(() => {});
+    }
+    return before !== JSON.stringify(appState.results.map(r => r.id));
+}
+async function refreshResultsNow(manual) {
+    if (_resRefreshing) return;
+    if (!manual && (!resultsTabVisible() || document.visibilityState !== 'visible')) return;
+    _resRefreshing = true;
+    const btn = document.getElementById('btn-refresh-results');
+    const lbl = document.getElementById('btn-refresh-results-label');
+    const st = document.getElementById('results-refresh-status');
+    if (btn) btn.disabled = true;
+    if (lbl) lbl.textContent = 'กำลังรีเฟรช...';
+    try {
+        let changed = false;
+        try { changed = await pullResultsFromCloud(); }
+        catch (e) { if (manual) cloudError(e); else console.warn('auto refresh', e); }
+        if (resultsTabVisible()) {
+            if (changed || manual) { updateHeaderSummaries(); populateResultsRoomFilter(); renderResultsTable(); }
+        }
+        if (st) st.textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH') + ' · รีเฟรชอัตโนมัติทุก 10 วินาที';
+    } finally {
+        _resRefreshing = false;
+        if (btn) btn.disabled = false;
+        if (lbl) lbl.textContent = 'รีเฟรช';
+    }
+}
+function startResultsAutoRefresh() {
+    stopResultsAutoRefresh();
+    _resTimer = setInterval(() => refreshResultsNow(false), RESULTS_REFRESH_MS);
+}
+function stopResultsAutoRefresh() {
+    if (_resTimer) { clearInterval(_resTimer); _resTimer = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && resultsTabVisible()) refreshResultsNow(false); });
+
 // ---------- ส่งออกคะแนนเป็น Google Sheets สาธารณะ ----------
 function buildScoreTable() {
     const roomFilter = document.getElementById('filter-results-room')?.value || '';
@@ -2343,6 +2407,7 @@ function clearIdRegion() {
         // 3. TAB NAVIGATION & UI HELPERS
         // =========================================================================
         function switchTab(tabId) {
+            stopResultsAutoRefresh();
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.getElementById(`tab-${tabId}`).classList.remove('hidden');
 
@@ -2365,6 +2430,8 @@ function clearIdRegion() {
             } else if (tabId === 'results') {
                 populateResultsRoomFilter();
                 renderResultsTable();
+                startResultsAutoRefresh();
+                refreshResultsNow(false);
             }
             lucide.createIcons();
         }
