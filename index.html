@@ -390,6 +390,7 @@
                                     <i data-lucide="download" class="w-4 h-4"></i> ไฟล์ตัวอย่าง
                                 </button>
                             </div>
+                            <div id="student-import-report" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3"></div>
                         </div>
                     </div>
                 </div>
@@ -1216,6 +1217,24 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('focus', () => cloudRefreshKeys());
 setInterval(() => { if (document.visibilityState === 'visible') cloudRefreshKeys(); }, 60000);
 
+// รวมรายชื่อนักเรียนจากชีตกับในเครื่อง ไม่ทับกัน: ชีตเป็นหลัก + เก็บของในเครื่องที่ยังไม่ขึ้นชีต (dirty)
+// รหัสที่ลบในเครื่องนี้ (deletedStudentIds) จะไม่ถูกดึงกลับมาจนกว่าจะซิงก์ขึ้นชีตสำเร็จ
+function mergeStudents(remote) {
+    const dirty = !!appState.studentsDirty;
+    const tomb = new Set(appState.deletedStudentIds || []);
+    const local = new Map((appState.students || []).map(s => [s.id, s]));
+    const out = [];
+    (remote || []).forEach(r => {
+        const l = local.get(r.id);
+        if (!l && tomb.has(r.id)) return;
+        const no = (r.no !== undefined && r.no !== '') ? String(r.no) : ((l && l.no) || '');
+        out.push(l && dirty ? Object.assign({}, r, l, { no: l.no || no }) : Object.assign({}, r, { no }));
+        local.delete(r.id);
+    });
+    if (dirty) local.forEach(l => out.push(l));
+    out.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    appState.students = out;
+}
 // ผลตรวจที่ยังไม่ขึ้น Google Sheets สำเร็จ: ต้องไม่ถูกทับตอนดึงข้อมูลจากชีต
 function pendingIds() { if (!Array.isArray(appState.pendingResultIds)) appState.pendingResultIds = []; return appState.pendingResultIds; }
 function markPending(id) { const p = pendingIds(); if (!p.includes(id)) p.push(id); }
@@ -1223,8 +1242,8 @@ function persistQuiet() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify
 function unmarkPending(ids) { appState.pendingResultIds = pendingIds().filter(x => !ids.includes(x)); persistQuiet(); }
 let _lastSynced = { config: '', students: '' }, _cloudChecked = false;
 function scheduleCloudSync() {
-    if (!cloud.url) return;
     if (JSON.stringify(appState.students) !== _lastSynced.students && !appState.studentsDirty) { appState.studentsDirty = true; persistQuiet(); }
+    if (!cloud.url) return;
     clearTimeout(_syncTimer);
     _syncPending = true;
     setCloudStatus('รอบันทึกลง Google Sheets...');
@@ -1233,7 +1252,9 @@ function scheduleCloudSync() {
             const before = JSON.stringify([appState.sets, appState.activeSetId]);
             const remote = await cloudCall('load');
             mergeCloudSets(remote.config);
-            if (before !== JSON.stringify([appState.sets, appState.activeSetId])) { renderAll(); renderLayoutInfo(); }
+            const _nBefore = (appState.students || []).length;
+            mergeStudents(remote.students);
+            if (before !== JSON.stringify([appState.sets, appState.activeSetId]) || _nBefore !== appState.students.length) { renderAll(); renderLayoutInfo(); }
             const cfgJson = JSON.stringify(cloudConfigPayload());
             const stuJson = JSON.stringify(appState.students);
             if (cfgJson !== _lastSynced.config) {
@@ -1243,7 +1264,7 @@ function scheduleCloudSync() {
             if (stuJson !== _lastSynced.students) {
                 await cloudCall('saveStudents', { students: appState.students });
                 _lastSynced.students = stuJson;
-                appState.studentsDirty = false; persistQuiet();
+                appState.studentsDirty = false; appState.deletedStudentIds = []; persistQuiet();
             }
             if (!_cloudChecked) {
                 const check = await cloudCall('load');
@@ -1287,7 +1308,7 @@ async function cloudPull() {
     appState.students.forEach(st => { if (st.no) _oldNo[st.id] = st.no; });
     // รายชื่อที่แก้ในเครื่องแต่ยังไม่ขึ้นชีต (ซิงก์ครั้งก่อนล้มเหลว) ต้องไม่ถูกทับ
     const keepStudents = !!appState.studentsDirty && (appState.students || []).length > 0;
-    if (!keepStudents) appState.students = d.students.map(st => Object.assign({}, st, { no: (st.no !== undefined && st.no !== '') ? String(st.no) : (_oldNo[st.id] || '') }));
+    mergeStudents(d.students);
     // ผลตรวจ: ใช้ของชีตเป็นหลัก + เก็บผลที่บันทึกในเครื่องแล้วยังไม่ขึ้นชีตไว้ แล้วอัปโหลดตามขึ้นไป
     const serverIds = new Set(d.results.map(r => r.id));
     const pend = new Set(pendingIds());
@@ -1312,6 +1333,7 @@ async function cloudConnect() {
     cloud.url = document.getElementById('cloud-url').value.trim();
     if (cloud.url && !/^https?:\/\//.test(cloud.url)) cloud.url = 'https://' + cloud.url;
     cloud.token = document.getElementById('cloud-token').value;
+    if ((appState.students || []).length) { appState.studentsDirty = true; persistQuiet(); }
     if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(cloud.url)) {
         setCloudStatus('URL ต้องขึ้นต้นด้วย https://script.google.com และลงท้าย /exec', false);
         return;
@@ -1404,7 +1426,7 @@ function mapStudentRows(rows) {
         start = 1;
     }
     if (col.id < 0 || (col.name < 0 && col.first < 0)) return { error: 'ไม่พบคอลัมน์ "รหัสนักเรียน" และ "ชื่อ-นามสกุล" ในไฟล์' };
-    const list = [];
+    const list = [], bad = [], seenIds = new Map(), dups = [];
     let skipped = 0;
     for (let i = start; i < rows.length; i++) {
         const r = rows[i];
@@ -1414,10 +1436,16 @@ function mapStudentRows(rows) {
             : [col.prefix >= 0 ? r[col.prefix] : '', r[col.first], col.last >= 0 ? r[col.last] : ''].filter(Boolean).join(' ');
         const room = (col.room >= 0 && r[col.room]) ? r[col.room] : '-';
         const no = col.no >= 0 ? _digits(r[col.no]).replace(/[^0-9]/g, '') : '';
-        if (isValidStudentId(id) && name) list.push({ id, name, room, no });
-        else skipped++;
+        if (isValidStudentId(id) && name) {
+            if (seenIds.has(id)) dups.push({ row: i + 1, id, first: seenIds.get(id) });
+            else seenIds.set(id, i + 1);
+            list.push({ id, name, room, no });
+        } else {
+            skipped++;
+            bad.push({ row: i + 1, raw: String(r[col.id] || ''), reason: !name ? 'ไม่มีชื่อ' : 'รหัสไม่ถูกต้อง (ต้องมี A-Z/0-9 อย่างน้อย 1 ตัว)' });
+        }
     }
-    return { list, skipped };
+    return { list, skipped, bad, dups, total: rows.length - start };
 }
 
 function upsertStudents(list) {
@@ -1467,11 +1495,24 @@ async function handleStudentFile(event) {
         if (m.error) { showToast(m.error, 'error'); return; }
         if (!m.list.length) { showToast('ไม่พบแถวที่ถูกต้อง (รหัสใช้ได้เฉพาะ A-Z, 0-9, -)', 'error'); return; }
         const r = upsertStudents(m.list);
-        showToast(`นำเข้าจากไฟล์: เพิ่ม ${r.added} คน, อัปเดต ${r.updated} คน` + (m.skipped ? ` (ข้าม ${m.skipped} แถว)` : ''), 'success');
+        showToast(`นำเข้าจากไฟล์: เพิ่ม ${r.added} คน, อัปเดต ${r.updated} คน` + (m.skipped ? ` (ข้าม ${m.skipped} แถว)` : '') + (m.dups.length ? ` (รหัสซ้ำ ${m.dups.length} แถว)` : ''), 'success');
+        showImportReport(m);
     } catch (e) {
         console.error(e);
         showToast('อ่านไฟล์ไม่สำเร็จ: ' + (e.message || e), 'error');
     }
+}
+
+function showImportReport(m) {
+    const box = document.getElementById('student-import-report');
+    if (!box) return;
+    if (!m.skipped && !m.dups.length) { box.classList.add('hidden'); return; }
+    const li = a => a.slice(0, 8).map(x => `<li>แถว ${x.row}: ${escHtml(x.raw !== undefined ? (x.raw || '(ว่าง)') : x.id)} — ${escHtml(x.reason || 'รหัสซ้ำกับแถว ' + x.first + ' (นับเป็นคนเดียวกัน ข้อมูลแถวหลังทับแถวก่อน)')}</li>`).join('');
+    box.innerHTML = `<p class="font-semibold">ไฟล์มี ${m.total} แถว นำเข้าได้ ${m.list.length - m.dups.length} คนไม่ซ้ำ</p>` +
+        (m.skipped ? `<p class="mt-1">ข้าม ${m.skipped} แถว:</p><ul class="list-disc ml-5">${li(m.bad)}</ul>` : '') +
+        (m.dups.length ? `<p class="mt-1">รหัสซ้ำ ${m.dups.length} แถว:</p><ul class="list-disc ml-5">${li(m.dups)}</ul>` : '') +
+        ((m.skipped > 8 || m.dups.length > 8) ? '<p class="mt-1 text-amber-700">แสดงเฉพาะ 8 รายการแรก</p>' : '');
+    box.classList.remove('hidden');
 }
 
 function downloadStudentTemplate() {
@@ -2771,6 +2812,7 @@ function clearIdRegion() {
 
         function deleteStudent(id) {
             appState.students = appState.students.filter(s => s.id !== id);
+            appState.deletedStudentIds = (appState.deletedStudentIds || []).concat(id);
             if (editingStudentId === id) cancelEditStudent();
             saveToLocalStorage(false);
             updateHeaderSummaries();
