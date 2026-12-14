@@ -1216,9 +1216,15 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('focus', () => cloudRefreshKeys());
 setInterval(() => { if (document.visibilityState === 'visible') cloudRefreshKeys(); }, 60000);
 
+// ผลตรวจที่ยังไม่ขึ้น Google Sheets สำเร็จ: ต้องไม่ถูกทับตอนดึงข้อมูลจากชีต
+function pendingIds() { if (!Array.isArray(appState.pendingResultIds)) appState.pendingResultIds = []; return appState.pendingResultIds; }
+function markPending(id) { const p = pendingIds(); if (!p.includes(id)) p.push(id); }
+function persistQuiet() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {} }
+function unmarkPending(ids) { appState.pendingResultIds = pendingIds().filter(x => !ids.includes(x)); persistQuiet(); }
 let _lastSynced = { config: '', students: '' }, _cloudChecked = false;
 function scheduleCloudSync() {
     if (!cloud.url) return;
+    if (JSON.stringify(appState.students) !== _lastSynced.students && !appState.studentsDirty) { appState.studentsDirty = true; persistQuiet(); }
     clearTimeout(_syncTimer);
     _syncPending = true;
     setCloudStatus('รอบันทึกลง Google Sheets...');
@@ -1237,6 +1243,7 @@ function scheduleCloudSync() {
             if (stuJson !== _lastSynced.students) {
                 await cloudCall('saveStudents', { students: appState.students });
                 _lastSynced.students = stuJson;
+                appState.studentsDirty = false; persistQuiet();
             }
             if (!_cloudChecked) {
                 const check = await cloudCall('load');
@@ -1262,6 +1269,7 @@ async function cloudPull() {
         await cloudCall('saveConfig', { config: cloudConfigPayload() });
         await cloudCall('saveStudents', { students: appState.students });
         await cloudCall('addResults', { results: appState.results });
+        unmarkPending(appState.results.map(r => r.id));
         setCloudStatus('ชีตว่าง จึงอัปโหลดข้อมูลปัจจุบันขึ้นไปแล้ว', true);
         return;
     }
@@ -1277,14 +1285,26 @@ async function cloudPull() {
     }
     const _oldNo = {};
     appState.students.forEach(st => { if (st.no) _oldNo[st.id] = st.no; });
-    appState.students = d.students.map(st => Object.assign({}, st, { no: (st.no !== undefined && st.no !== '') ? String(st.no) : (_oldNo[st.id] || '') }));
-    appState.results = d.results.reverse(); // ในชีตเรียงเก่า->ใหม่ แอปแสดงใหม่->เก่า
+    // รายชื่อที่แก้ในเครื่องแต่ยังไม่ขึ้นชีต (ซิงก์ครั้งก่อนล้มเหลว) ต้องไม่ถูกทับ
+    const keepStudents = !!appState.studentsDirty && (appState.students || []).length > 0;
+    if (!keepStudents) appState.students = d.students.map(st => Object.assign({}, st, { no: (st.no !== undefined && st.no !== '') ? String(st.no) : (_oldNo[st.id] || '') }));
+    // ผลตรวจ: ใช้ของชีตเป็นหลัก + เก็บผลที่บันทึกในเครื่องแล้วยังไม่ขึ้นชีตไว้ แล้วอัปโหลดตามขึ้นไป
+    const serverIds = new Set(d.results.map(r => r.id));
+    const pend = new Set(pendingIds());
+    const localOnly = (appState.results || []).filter(r => pend.has(r.id) && !serverIds.has(r.id));
+    appState.pendingResultIds = pendingIds().filter(id => !serverIds.has(id));
+    appState.results = localOnly.concat(d.results.slice().reverse()); // ในชีตเรียงเก่า->ใหม่ แอปแสดงใหม่->เก่า
     ensureAnswerKeysPopulated();
     saveToLocalStorage(false);
     window._cloudPulling = false;
     renderAll();
     renderLayoutInfo();
-    if (keepLocal) scheduleCloudSync(); // อัปโหลดทุกชุดของเครื่องนี้ขึ้นชีต
+    if (keepLocal || keepStudents) scheduleCloudSync(); // อัปโหลดทุกชุด/รายชื่อของเครื่องนี้ขึ้นชีต
+    if (localOnly.length) {
+        cloudCall('addResults', { results: localOnly.slice().reverse() })
+            .then(r => { if (r) { unmarkPending(localOnly.map(x => x.id)); setCloudStatus('อัปโหลดผลตรวจที่ค้างในเครื่อง ' + localOnly.length + ' รายการขึ้นชีตแล้ว', true); } })
+            .catch(cloudError);
+    }
     setCloudStatus('ดึงข้อมูลแล้ว: นักเรียน ' + d.students.length + ' คน, ผลตรวจ ' + d.results.length + ' รายการ', true);
 }
 
@@ -2321,7 +2341,7 @@ function clearIdRegion() {
         }
         function setResults() {
             if (!appState.sets) return appState.results;
-            return appState.results.filter(r => (appState.resultSet[r.id] || appState.sets[0].id) === appState.activeSetId);
+            return appState.results.filter(r => (r.setId || appState.resultSet[r.id] || appState.sets[0].id) === appState.activeSetId);
         }
         function storeActiveSet() {
             const i = appState.sets.findIndex(x => x.id === appState.activeSetId);
@@ -4076,13 +4096,15 @@ function clearIdRegion() {
                 studentName: matchedStudent ? matchedStudent.name : 'ไม่ระบุชื่อในระบบ',
                 studentRoom: matchedStudent ? (matchedStudent.room || '-') : '-',
                 inspector: getInspector(),
-                savedAt: Date.now()
+                savedAt: Date.now(),
+                setId: appState.activeSetId
             };
 
             appState.results.unshift(record);
             appState.resultSet[record.id] = appState.activeSetId;
             logEvent('บันทึกผลตรวจ', `${editedId} ${record.studentName} คะแนน ${record.totalScore}/${record.maxScore}${record.lowConfidence ? ' (หามุมไม่ครบ ยืนยันแล้ว)' : ''}`);
-            cloudCall('addResults', { results: [record] }).catch(cloudError);
+            markPending(record.id);
+            cloudCall('addResults', { results: [record] }).then(r => { if (r) unmarkPending([record.id]); }).catch(cloudError);
             saveToLocalStorage(false);
             updateHeaderSummaries();
             populateResultsRoomFilter();
@@ -4098,6 +4120,7 @@ function clearIdRegion() {
             const _r = appState.results.find(r => r.id === id);
             logEvent('ลบผลตรวจ', _r ? `${_r.studentId} ${_r.studentName || ''} (${_r.totalScore}/${_r.maxScore}) ผู้ตรวจเดิม ${_r.inspector || '-'}` : id);
             appState.results = appState.results.filter(r => r.id !== id);
+            appState.pendingResultIds = pendingIds().filter(x => x !== id);
             cloudCall('deleteResult', { id: id }).catch(cloudError);
             saveToLocalStorage(false);
             updateHeaderSummaries();
@@ -4111,6 +4134,7 @@ function clearIdRegion() {
             appState.results = appState.results.filter(r => !mine.includes(r));
             mine.forEach(r => cloudCall('deleteResult', { id: r.id }).catch(cloudError));
             logEvent('ล้างผลตรวจทั้งชุด', `${mine.length} รายการ`);
+            { const _gone = new Set(mine.map(r => r.id)); appState.pendingResultIds = pendingIds().filter(x => !_gone.has(x)); }
             saveToLocalStorage(false);
             updateHeaderSummaries();
             populateResultsRoomFilter();
