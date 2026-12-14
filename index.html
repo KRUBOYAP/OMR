@@ -751,7 +751,7 @@
 
                 <div id="audit-log-box" class="hidden mt-4 border border-slate-200 rounded-xl overflow-hidden">
                     <div class="flex items-center justify-between bg-slate-50 px-3 py-2 border-b border-slate-200">
-                        <span class="text-xs font-semibold text-slate-700">ประวัติการใช้งาน (<span id="audit-log-count">0</span> รายการ, เก็บล่าสุด 500)</span>
+                        <span class="text-xs font-semibold text-slate-700">ประวัติการใช้งานของชุดข้อสอบที่เลือก (<span id="audit-log-count">0</span> รายการ)</span>
                         <button onclick="exportAuditCSV()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">ส่งออก CSV</button>
                     </div>
                     <div class="max-h-72 overflow-auto">
@@ -769,12 +769,16 @@
                     <div class="flex flex-wrap items-center gap-2.5">
                         <div class="relative">
                             <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                            <input type="text" id="filter-results-search" oninput="renderResultsTable()" placeholder="ค้นหารหัส หรือ ชื่อนักเรียน..."
+                            <input type="text" id="filter-results-search" oninput="renderResultsTable()" placeholder="ค้นหารหัส ชื่อนักเรียน หรือผู้ตรวจ..."
                                 class="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 w-52">
                         </div>
                         <select id="filter-results-room" onchange="renderResultsTable()"
                             class="text-xs bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                             <option value="">ทุกห้องเรียน</option>
+                        </select>
+                        <select id="filter-results-inspector" onchange="renderResultsTable(); if(!document.getElementById('audit-log-box').classList.contains('hidden')) renderAuditLog();"
+                            class="text-xs bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">ผู้ตรวจทุกคน</option>
                         </select>
                     </div>
                     <div class="text-xs text-slate-500">
@@ -1031,24 +1035,48 @@ function setCloudStatus(text, ok) {
 function cloudError(err) {
     console.error(err);
     setCloudStatus('ซิงก์ไม่สำเร็จ: ' + (err && err.message ? err.message : err), false);
-    showToast('บันทึกลง Google Sheets ไม่สำเร็จ ข้อมูลยังอยู่ในเบราว์เซอร์', 'error');
+    const _m = String((err && err.message) || err || '').slice(0, 90);
+    showToast('บันทึกลง Google Sheets ไม่สำเร็จ' + (_m ? ' (' + _m + ')' : '') + ' ข้อมูลยังอยู่ในเบราว์เซอร์', 'error');
 }
 
-async function cloudCall(action, payload) {
-    if (!cloud.url) return null;
+async function cloudCallOnce(action, payload) {
     // ใช้ text/plain เพื่อเลี่ยง CORS preflight ซึ่ง Apps Script ไม่รองรับ
     const res = await fetch(cloud.url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(Object.assign({ action: action, token: cloud.token }, payload || {}))
     });
-    const json = await res.json();
+    let json;
+    try { json = await res.json(); }
+    catch (e) { throw new Error('Apps Script ตอบกลับไม่ใช่ JSON (HTTP ' + res.status + ') ตรวจ URL /exec และการ Deploy'); }
     if (!json.ok) throw new Error(json.error || 'เกิดข้อผิดพลาด');
     return json;
 }
+// ส่งทีละคำขอ (กันชนกันที่ LockService ของ Apps Script) และลองใหม่เมื่อเน็ตหลุด/ล็อกไม่ว่าง
+// ทุก action ทำซ้ำได้ปลอดภัย (addResults ตัด id ซ้ำ, deleteResult/saveConfig ทำซ้ำได้)
+let _cloudQueue = Promise.resolve();
+function cloudCall(action, payload) {
+    if (!cloud.url) return Promise.resolve(null);
+    const run = async () => {
+        let last;
+        for (let i = 0; i < 3; i++) {
+            try { return await cloudCallOnce(action, payload); }
+            catch (e) {
+                last = e;
+                const m = String((e && e.message) || e);
+                if (!/lock|Failed to fetch|NetworkError|Load failed|too many|timed out|Service|HTTP 5/i.test(m)) break;
+                await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+            }
+        }
+        throw last;
+    };
+    const p = _cloudQueue.then(run, run);
+    _cloudQueue = p.catch(() => {});
+    return p;
+}
 
 function cloudConfigPayload() {
-    return {
+    const obj = {
         examName: appState.examName,
         choiceType: appState.choiceType,
         subjects: appState.subjects,
@@ -1057,8 +1085,15 @@ function cloudConfigPayload() {
         sets: appState.sets,
         resultSet: appState.resultSet,
         deletedSets: appState.deletedSets || [],
-        logs: appState.logs || []
+        logs: (appState.logs || []).slice()
     };
+    // เซลล์ใน Google Sheets เก็บได้ไม่เกิน 50,000 ตัวอักษร: ตัด log เก่าที่ฝั่งชีตถ้าใหญ่เกิน (ในเครื่องยังเก็บครบ)
+    let n = JSON.stringify(obj).length;
+    while (n > 44000 && obj.logs.length > 0) {
+        obj.logs = obj.logs.slice(Math.max(1, Math.ceil(obj.logs.length * 0.2)));
+        n = JSON.stringify(obj).length;
+    }
+    return obj;
 }
 
 // รวมชุดข้อสอบของชีตกับของเครื่องนี้: ชุดที่แก้ล่าสุดชนะ ชุดที่ลบแล้วไม่กลับมา
@@ -1096,7 +1131,7 @@ function logEvent(action, detail) {
     appState.logs.push({
         id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         t: Date.now(), who: getInspector() || '(ไม่ระบุชื่อ)',
-        action: action, detail: detail || '', exam: appState.examName || ''
+        action: action, detail: detail || '', exam: appState.examName || '', setId: appState.activeSetId || ''
     });
     if (appState.logs.length > 500) appState.logs = appState.logs.slice(-500);
 }
@@ -1106,10 +1141,17 @@ function mergeLogs(remoteLogs) {
     remoteLogs.concat(appState.logs || []).forEach(l => { if (l && l.id) m.set(l.id, l); });
     appState.logs = [...m.values()].sort((a, b) => a.t - b.t).slice(-500);
 }
+// log ของชุดข้อสอบที่เลือก (log เก่าที่ไม่มี setId ใช้ชื่อข้อสอบเทียบ) และตัวกรองผู้ตรวจ
+function auditLogsForView() {
+    const who = document.getElementById('filter-results-inspector')?.value || '';
+    return (appState.logs || []).filter(l =>
+        (l.setId ? l.setId === appState.activeSetId : l.exam === appState.examName) &&
+        (!who || (who === '__none__' ? (l.who === '(ไม่ระบุชื่อ)') : l.who === who)));
+}
 function renderAuditLog() {
     const body = document.getElementById('audit-log-body');
     if (!body) return;
-    const logs = (appState.logs || []).slice().reverse();
+    const logs = auditLogsForView().reverse();
     document.getElementById('audit-log-count').textContent = logs.length;
     body.innerHTML = logs.map(l => `<tr>
         <td class="py-1.5 px-3 whitespace-nowrap text-slate-500">${escHtml(new Date(l.t).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'medium' }))}</td>
@@ -1126,7 +1168,7 @@ function toggleAuditLog() {
 function exportAuditCSV() {
     const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
     const rows = ['เวลา,ผู้ตรวจ,การกระทำ,รายละเอียด,ชุดข้อสอบ'];
-    (appState.logs || []).forEach(l => rows.push([q(new Date(l.t).toLocaleString('th-TH')), q(l.who), q(l.action), q(l.detail), q(l.exam)].join(',')));
+    auditLogsForView().forEach(l => rows.push([q(new Date(l.t).toLocaleString('th-TH')), q(l.who), q(l.action), q(l.detail), q(l.exam)].join(',')));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' }));
     a.download = 'omr-log.csv'; a.click();
@@ -1174,6 +1216,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('focus', () => cloudRefreshKeys());
 setInterval(() => { if (document.visibilityState === 'visible') cloudRefreshKeys(); }, 60000);
 
+let _lastSynced = { config: '', students: '' }, _cloudChecked = false;
 function scheduleCloudSync() {
     if (!cloud.url) return;
     clearTimeout(_syncTimer);
@@ -1185,13 +1228,24 @@ function scheduleCloudSync() {
             const remote = await cloudCall('load');
             mergeCloudSets(remote.config);
             if (before !== JSON.stringify([appState.sets, appState.activeSetId])) { renderAll(); renderLayoutInfo(); }
-            await cloudCall('saveConfig', { config: cloudConfigPayload() });
-            await cloudCall('saveStudents', { students: appState.students });
-            const check = await cloudCall('load');
-            if (!check.config || !Array.isArray(check.config.sets)) {
-                setCloudStatus('Code.gs ไม่ได้เก็บรายการชุดข้อสอบ เครื่องอื่นจะเห็นแค่ชุดเดียว ต้องแก้ Code.gs', false);
-                showToast('ชุดข้อสอบหลายชุดยังไม่ถูกเก็บลง Google Sheets', 'error');
-                return;
+            const cfgJson = JSON.stringify(cloudConfigPayload());
+            const stuJson = JSON.stringify(appState.students);
+            if (cfgJson !== _lastSynced.config) {
+                await cloudCall('saveConfig', { config: JSON.parse(cfgJson) });
+                _lastSynced.config = cfgJson;
+            }
+            if (stuJson !== _lastSynced.students) {
+                await cloudCall('saveStudents', { students: appState.students });
+                _lastSynced.students = stuJson;
+            }
+            if (!_cloudChecked) {
+                const check = await cloudCall('load');
+                if (!check.config || !Array.isArray(check.config.sets)) {
+                    setCloudStatus('Code.gs ไม่ได้เก็บรายการชุดข้อสอบ เครื่องอื่นจะเห็นแค่ชุดเดียว ต้องแก้ Code.gs', false);
+                    showToast('ชุดข้อสอบหลายชุดยังไม่ถูกเก็บลง Google Sheets', 'error');
+                    return;
+                }
+                _cloudChecked = true;
             }
             setCloudStatus('ซิงก์ล่าสุด ' + new Date().toLocaleTimeString('th-TH'), true);
         } catch (e) { cloudError(e); }
@@ -1493,7 +1547,7 @@ window.addEventListener('afterprint', () => {
 // ---------- ส่งออกคะแนนเป็น Google Sheets สาธารณะ ----------
 function buildScoreTable() {
     const roomFilter = document.getElementById('filter-results-room')?.value || '';
-    const items = setResults().map(rec => {
+    const items = filteredResultRecords(false).map(rec => {
         const stu = findStudentById(rec.studentId);
         return {
             rec,
@@ -4064,7 +4118,39 @@ function clearIdRegion() {
             showToast('ล้างประวัติผลการตรวจทั้งหมดแล้ว', 'info');
         }
 
+        // ผลตรวจของชุดข้อสอบที่เลือก ตามตัวกรองห้อง + ผู้ตรวจ (ใช้ร่วมกันทั้งตาราง CSV และส่งออก Google Sheets)
+        function filteredResultRecords(withSearch) {
+            const roomFilter = document.getElementById('filter-results-room')?.value || '';
+            const who = document.getElementById('filter-results-inspector')?.value || '';
+            const search = withSearch ? (document.getElementById('filter-results-search')?.value || '').toLowerCase().trim() : '';
+            return setResults().filter(rec => {
+                const liveStu = findStudentById(rec.studentId);
+                const displayName = liveStu ? liveStu.name : (rec.studentName || 'ไม่ระบุชื่อในระบบ');
+                const displayRoom = liveStu ? (liveStu.room || '-') : (rec.studentRoom || '-');
+                const insp = rec.inspector || '';
+                if (roomFilter && displayRoom !== roomFilter) return false;
+                if (who && (who === '__none__' ? insp !== '' : insp !== who)) return false;
+                if (search && !(String(rec.studentId).toLowerCase().includes(search) || displayName.toLowerCase().includes(search) || insp.toLowerCase().includes(search))) return false;
+                return true;
+            });
+        }
+
+        function populateResultsInspectorFilter() {
+            const sel = document.getElementById('filter-results-inspector');
+            if (!sel) return;
+            const prev = sel.value;
+            const names = new Set(); let hasNone = false;
+            setResults().forEach(r => { if (r.inspector) names.add(r.inspector); else hasNone = true; });
+            sel.innerHTML = '<option value="">ผู้ตรวจทุกคน</option>';
+            Array.from(names).sort((a, b) => a.localeCompare(b, 'th')).forEach(n => {
+                const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o);
+            });
+            if (hasNone) { const o = document.createElement('option'); o.value = '__none__'; o.textContent = '(ไม่ระบุผู้ตรวจ)'; sel.appendChild(o); }
+            sel.value = (prev && (names.has(prev) || (prev === '__none__' && hasNone))) ? prev : '';
+        }
+
         function populateResultsRoomFilter() {
+            populateResultsInspectorFilter();
             const roomSel = document.getElementById('filter-results-room');
             if (!roomSel) return;
             const prevVal = roomSel.value;
@@ -4105,20 +4191,7 @@ function clearIdRegion() {
             `;
             thead.innerHTML = headHtml;
 
-            const search = (document.getElementById('filter-results-search')?.value || '').toLowerCase().trim();
-            const roomFilter = document.getElementById('filter-results-room')?.value || '';
-
-            const filteredResults = setResults().filter(rec => {
-                const liveStu = findStudentById(rec.studentId);
-                const displayName = liveStu ? liveStu.name : (rec.studentName || 'ไม่ระบุชื่อในระบบ');
-                const displayRoom = liveStu ? (liveStu.room || '-') : (rec.studentRoom || '-');
-
-                const matchesSearch = !search ||
-                    rec.studentId.toLowerCase().includes(search) ||
-                    displayName.toLowerCase().includes(search);
-                const matchesRoom = !roomFilter || displayRoom === roomFilter;
-                return matchesSearch && matchesRoom;
-            });
+            const filteredResults = filteredResultRecords(true);
 
             const countLabel = document.getElementById('results-filtered-count');
             if (countLabel) countLabel.textContent = filteredResults.length;
@@ -4187,7 +4260,9 @@ function clearIdRegion() {
 
             const rows = [headers.join(',')];
 
-            setResults().forEach((rec, idx) => {
+            const _csvRecs = filteredResultRecords(false);
+            if (!_csvRecs.length) { showToast('ไม่มีผลคะแนนตามตัวกรองที่เลือก', 'warning'); return; }
+            _csvRecs.forEach((rec, idx) => {
                 const liveStu = findStudentById(rec.studentId);
                 const displayName = liveStu ? liveStu.name : (rec.studentName || 'ไม่ระบุชื่อในระบบ');
                 const displayRoom = liveStu ? (liveStu.room || '-') : (rec.studentRoom || '-');
