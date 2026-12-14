@@ -637,12 +637,18 @@
                                 <span class="text-xs font-medium text-slate-500">รหัสนักเรียนที่อ่านได้</span>
                                 <div class="flex flex-wrap items-center gap-2 mt-1">
                                     <input type="text" id="scanned-student-id" value="" placeholder="รหัส" maxlength="24"
-                                        oninput="this.value = liveStudentId(this.value); window._idEditedByUser = true; updateScannedStudentMatch(this.value)"
+                                        oninput="this.value = liveStudentId(this.value); window._idEditedByUser = true; updateScannedStudentMatch(this.value); searchScannedStudents(this.value, true)"
                                         class="text-2xl font-bold font-mono tracking-wider text-slate-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                                     <select id="scanned-student-quick-pick" onchange="pickScannedStudentFromList(this.value)"
                                         class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2.5 text-slate-700 flex-1 sm:flex-initial sm:max-w-[180px] focus:outline-none focus:ring-2 focus:ring-indigo-500">
                                         <option value="">เลือกจากรายชื่อ...</option>
                                     </select>
+                                </div>
+                                <div class="mt-2 relative">
+                                    <input type="text" id="scanned-student-search" autocomplete="off" placeholder="ค้นหาชื่อ หรือรหัสบางส่วน (เช่น 3-4 ตัวท้าย)"
+                                        oninput="searchScannedStudents(this.value)" onkeydown="if(event.key==='Escape') hideStudentSuggest()"
+                                        class="w-full text-sm bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <div id="student-suggest" class="hidden mt-1 bg-white border border-slate-200 rounded-xl shadow-md max-h-64 overflow-auto divide-y divide-slate-100"></div>
                                 </div>
                                 <div id="scanned-id-crop-wrap" class="hidden mt-2 space-y-1">
                                     <p class="text-[11px] text-slate-500">ภาพรหัสที่มุมกระดาษ <span id="scanned-id-ocr-note" class="text-slate-400"></span></p>
@@ -3740,7 +3746,47 @@ function clearIdRegion() {
         function pickScannedStudentFromList(selectedId) {
             if (!selectedId) return;
             document.getElementById('scanned-student-id').value = selectedId;
+            window._idEditedByUser = true;
             updateScannedStudentMatch(selectedId);
+            hideStudentSuggest();
+            const sb = document.getElementById('scanned-student-search'); if (sb) sb.value = '';
+        }
+
+        function hideStudentSuggest() {
+            const box = document.getElementById('student-suggest');
+            if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
+        }
+
+        // ค้นหานักเรียนจากชื่อ หรือรหัสบางส่วน (ต้นรหัส/ท้ายรหัส/ตรงกลาง; "?" แทนตัวที่อ่านไม่ออก)
+        function searchScannedStudents(raw, fromIdField) {
+            const box = document.getElementById('student-suggest');
+            if (!box) return;
+            const q = String(raw || '').trim().toLowerCase().replace(/\s+/g, '');
+            if (!q || (fromIdField && findStudentById(q))) { hideStudentSuggest(); return; }
+            const pat = q.replace(/[.*+^${}()|[\]\\]/g, '\\$&').replace(/\?/g, '.');
+            let reEnd, reStart, reAny;
+            try { reEnd = new RegExp(pat + '$'); reStart = new RegExp('^' + pat); reAny = new RegExp(pat); } catch (e) { hideStudentSuggest(); return; }
+            const rank = s => {
+                const id = String(s.id).toLowerCase(), nm = String(s.name || '').toLowerCase().replace(/\s+/g, '');
+                if (id === q) return 0;
+                if (reEnd.test(id)) return 1;
+                if (reStart.test(id)) return 2;
+                if (reAny.test(id)) return 3;
+                if (!fromIdField || !/\?/.test(q)) { if (nm.startsWith(q)) return 4; if (nm.includes(q)) return 5; }
+                return 9;
+            };
+            const list = (appState.students || []).map(s => ({ s, k: rank(s) })).filter(x => x.k < 9)
+                .sort((a, b) => a.k - b.k || String(a.s.id).localeCompare(String(b.s.id))).slice(0, 8);
+            if (!list.length) {
+                box.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">ไม่พบรายชื่อที่ตรงกับ "' + escHtml(raw) + '"</div>';
+            } else {
+                box.innerHTML = list.map(x => `<button type="button" data-id="${escHtml(x.s.id)}" onmousedown="event.preventDefault()" onclick="pickScannedStudentFromList(this.dataset.id)"
+                    class="w-full text-left px-3 py-2 hover:bg-indigo-50 flex items-center justify-between gap-2">
+                    <span class="min-w-0"><span class="font-mono font-semibold text-slate-900 text-sm">${escHtml(x.s.id)}</span>
+                    <span class="text-xs text-slate-600 ml-2">${escHtml(x.s.name)}</span></span>
+                    <span class="text-[11px] text-slate-500 shrink-0">${escHtml(x.s.room || '-')}</span></button>`).join('');
+            }
+            box.classList.remove('hidden');
         }
 
         // Convert RGBA ImageData to Grayscale Uint8Array
