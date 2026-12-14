@@ -9,7 +9,6 @@
     <!-- Google Fonts: Prompt & Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
-    <link rel="icon" type="image/x-icon" href="https://lh3.googleusercontent.com/d/1FXtb808QL77az0t8hOsrnqjQQKrJKRvD">
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
         body {
@@ -686,6 +685,18 @@
                             <i data-lucide="check-circle-2" class="w-4 h-4"></i>
                             <span>บันทึกผลคะแนนลงตารางสรุปผล</span>
                         </button>
+                        <div id="next-scan-bar" class="hidden mt-3 pt-3 border-t border-slate-200 space-y-2">
+                            <p class="text-xs font-semibold text-emerald-700 text-center">บันทึกแล้ว สแกนกระดาษแผ่นถัดไป</p>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <button type="button" onclick="openInAppCamera()" class="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium px-4 py-3 rounded-xl">
+                                    <i data-lucide="scan-line" class="w-4 h-4"></i><span>สแกนด้วยกล้องในแอป</span>
+                                </button>
+                                <label class="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium px-4 py-3 rounded-xl cursor-pointer">
+                                    <i data-lucide="camera" class="w-4 h-4"></i><span>ถ่ายด้วยกล้องมือถือ</span>
+                                    <input type="file" id="mobile-camera-input-next" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)">
+                                </label>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Subject Breakdown Card -->
@@ -3353,17 +3364,33 @@ function clearIdRegion() {
                 box.id = 'cam-overlay';
                 box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column';
                 box.innerHTML = '<p style="color:#fff;text-align:center;font-size:13px;padding:8px">ให้เห็นกระดาษทั้งแผ่น รวมช่องรหัสมุมขวาบน</p>'
-                    + '<video autoplay playsinline muted style="flex:1;min-height:0;width:100%;object-fit:contain"></video>'
+                    + '<div id="cam-stage" style="flex:1;min-height:0;position:relative;overflow:hidden">'
+                    + '<video autoplay playsinline muted style="position:absolute;top:50%;left:50%;object-fit:contain"></video></div>'
                     + '<div style="display:flex;gap:12px;padding:16px">'
                     + '<button type="button" id="cam-close" style="padding:14px 20px;border-radius:12px;background:#475569;color:#fff">ปิด</button>'
+                    + '<button type="button" id="cam-rotate" style="padding:14px 18px;border-radius:12px;background:#334155;color:#fff" title="หมุนภาพทีละ 90 องศา">⟳ หมุน</button>'
                     + '<button type="button" id="cam-shot" style="flex:1;padding:14px;border-radius:12px;background:#059669;color:#fff;font-weight:700">ถ่าย</button></div>';
                 document.body.appendChild(box);
                 const video = box.querySelector('video');
+                const stage = box.querySelector('#cam-stage');
                 video.srcObject = _camStream;
+                // หมุนภาพตัวอย่าง (และภาพที่ถ่าย) ทีละ 90° จำค่าไว้ใช้ครั้งต่อไป
+                const applyRot = () => {
+                    const sw = stage.clientWidth, sh = stage.clientHeight, swap = _camRot % 180 !== 0;
+                    video.style.width = (swap ? sh : sw) + 'px';
+                    video.style.height = (swap ? sw : sh) + 'px';
+                    video.style.transform = 'translate(-50%,-50%) rotate(' + _camRot + 'deg)';
+                    box.querySelector('#cam-rotate').textContent = '⟳ หมุน' + (_camRot ? ' (' + _camRot + '°)' : '');
+                };
+                applyRot();
+                window.addEventListener('resize', applyRot);
+                box._onResize = applyRot;
+                box.querySelector('#cam-rotate').onclick = () => { _camRot = (_camRot + 90) % 360; applyRot(); };
                 box.querySelector('#cam-close').onclick = closeInAppCamera;
                 box.querySelector('#cam-shot').onclick = () => {
                     if (!video.videoWidth) return;
-                    const c = shrinkToCanvas(video, video.videoWidth, video.videoHeight);
+                    let c = shrinkToCanvas(video, video.videoWidth, video.videoHeight);
+                    if (_camRot) c = rotateCanvasBy(c, _camRot);
                     closeInAppCamera();
                     onShot(c);
                 };
@@ -3376,8 +3403,9 @@ function clearIdRegion() {
             if (_camStream) _camStream.getTracks().forEach(t => t.stop());
             _camStream = null;
             const box = document.getElementById('cam-overlay');
-            if (box) box.remove();
+            if (box) { if (box._onResize) window.removeEventListener('resize', box._onResize); box.remove(); }
         }
+        let _camRot = 0;
 
         /**
          * Core OMR Computer Vision Pipeline (Pure HTML5 Canvas):
@@ -3680,6 +3708,7 @@ function clearIdRegion() {
             };
 
             document.getElementById('btn-save-scan').disabled = false;
+            { const nb = document.getElementById('next-scan-bar'); if (nb) nb.classList.add('hidden'); }
         }
 
         function updateScannedStudentMatch(studentId) {
@@ -3960,6 +3989,8 @@ function clearIdRegion() {
             renderResultsTable();
 
             document.getElementById('btn-save-scan').disabled = true;
+            const nb = document.getElementById('next-scan-bar');
+            if (nb) { nb.classList.remove('hidden'); lucide.createIcons(); setTimeout(() => nb.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 100); }
             showToast(`บันทึกผลคะแนนของ ${matchedStudent ? matchedStudent.name : 'รหัส ' + editedId} เรียบร้อยแล้ว`, 'success');
         }
 
