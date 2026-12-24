@@ -597,7 +597,7 @@
                         <label class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-medium px-4 py-3 sm:py-2.5 rounded-xl transition-all shadow-sm cursor-pointer">
                             <i data-lucide="camera" class="w-4 h-4"></i>
                             <span>ถ่ายรูปด้วยกล้องมือถือ</span>
-                            <input type="file" id="mobile-camera-input" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)">
+                            <input type="file" id="mobile-camera-input" accept="image/*" capture="environment" class="hidden" onclick="markCamPending()" onchange="handleImageUpload(event)">
                         </label>
 
                         <!-- Upload Image Input -->
@@ -727,7 +727,7 @@
                                 </button>
                                 <label class="flex-1 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium px-4 py-3 rounded-xl cursor-pointer">
                                     <i data-lucide="camera" class="w-4 h-4"></i><span>ถ่ายด้วยกล้องมือถือ</span>
-                                    <input type="file" id="mobile-camera-input-next" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)">
+                                    <input type="file" id="mobile-camera-input-next" accept="image/*" capture="environment" class="hidden" onclick="markCamPending()" onchange="handleImageUpload(event)">
                                 </label>
                             </div>
                         </div>
@@ -1282,9 +1282,13 @@ function updateKeyFingerprint() {
 }
 
 // ดึงเฉลย/ชุดข้อสอบล่าสุดจากชีต (ไม่แตะนักเรียนและผลตรวจ) กันเครื่องที่เปิดค้างใช้เฉลยเก่า
-let _refreshing = false;
+let _refreshing = false, _lastRefreshAt = 0;
 async function cloudRefreshKeys() {
     if (!cloud.url || _refreshing || _syncPending || window._cloudPulling) return;
+    // ไม่ดึงข้อมูลขณะมีผลสแกนที่ยังไม่บันทึก (กันหน้าจอเปลี่ยนใต้มือ) และไม่ถี่เกิน 30 วินาที (ลดภาระมือถือตอนกลับจากแอปกล้อง)
+    if (typeof currentScanData !== 'undefined' && currentScanData) return;
+    if (Date.now() - _lastRefreshAt < 30000) return;
+    _lastRefreshAt = Date.now();
     _refreshing = true;
     try {
         const before = JSON.stringify([appState.sets, appState.activeSetId, appState.answerKeys]);
@@ -3717,24 +3721,58 @@ function clearIdRegion() {
                 showToast('ประมวลผลภาพไม่สำเร็จ: ' + (e.message || e), 'error');
             }
         }
-        function handleImageUpload(event) {
+        // รูปจากกล้องมือถือ (12-48 ล้านพิกเซล): ถอดรหัสแบบย่อขนาดตั้งแต่ต้น ไม่โหลดภาพเต็มลงหน่วยความจำ
+        // (เครื่องที่แรมน้อยจะรีโหลดหน้าเว็บเองถ้าโหลดภาพเต็ม ซึ่งเห็นเป็นโปรแกรม "เด้งออก")
+        async function decodePhotoFile(file) {
+            if (window.createImageBitmap && file.size > 2.5 * 1024 * 1024) {
+                try {
+                    const bmp = await createImageBitmap(file, { resizeWidth: PHOTO_MAX, resizeQuality: 'medium' });
+                    const c = shrinkToCanvas(bmp, bmp.width, bmp.height);
+                    if (bmp.close) bmp.close();
+                    return c;
+                } catch (e) { /* เบราว์เซอร์ไม่รองรับตัวเลือกย่อขนาด: ใช้วิธีเดิม */ }
+            }
+            const url = URL.createObjectURL(file);
+            try {
+                const img = new Image();
+                img.src = url;
+                if (img.decode) await img.decode(); else await new Promise((ok, no) => { img.onload = ok; img.onerror = no; });
+                const c = shrinkToCanvas(img, img.naturalWidth, img.naturalHeight);
+                img.src = '';
+                return c;
+            } finally { URL.revokeObjectURL(url); }
+        }
+
+        function markCamPending() { try { localStorage.setItem('omr_cam_pending', String(Date.now())); } catch (e) {} }
+        function clearCamPending() { try { localStorage.removeItem('omr_cam_pending'); } catch (e) {} }
+
+        async function handleImageUpload(event) {
             const file = event.target.files[0];
             event.target.value = '';
+            clearCamPending();
             if (!file) return;
-            const url = URL.createObjectURL(file);
-            const img = new Image();
-            img.onload = function() {
-                const c = shrinkToCanvas(img, img.naturalWidth, img.naturalHeight);
-                URL.revokeObjectURL(url);
-                img.src = '';
+            showToast('กำลังประมวลผลภาพ...', 'info');
+            try {
+                const c = await decodePhotoFile(file);
                 processPhoto(c);
-            };
-            img.onerror = function() {
-                URL.revokeObjectURL(url);
-                showToast('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG', 'error');
-            };
-            img.src = url;
+            } catch (e) {
+                console.error(e);
+                showToast('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG หรือใช้ปุ่ม "สแกนด้วยกล้องในแอป"', 'error');
+            }
         }
+
+        // ถ้าหน้าเว็บถูกรีโหลดระหว่างที่เปิดแอปกล้องของมือถือ (เครื่องหน่วยความจำน้อย) แจ้งวิธีแก้ให้ครั้งเดียว
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                const t = Number(localStorage.getItem('omr_cam_pending') || 0);
+                if (t) {
+                    clearCamPending();
+                    if (Date.now() - t < 15 * 60 * 1000) {
+                        setTimeout(() => showToast('หน้าเว็บถูกรีโหลดตอนเปิดแอปกล้องของมือถือ (หน่วยความจำเครื่องไม่พอ) แนะนำใช้ปุ่ม "สแกนด้วยกล้องในแอป" แทน จะไม่ออกจากหน้านี้', 'warning'), 800);
+                    }
+                }
+            } catch (e) {}
+        });
 
         // นำเข้าเฉลยจากกระดาษคำตอบที่ครูฝนไว้
         function importKeyFromCanvas(canvas) {
