@@ -3523,6 +3523,12 @@ function clearIdRegion() {
             field(231, 172, 76, 44, 'เลขที่', S ? (S.no || '-') : '');
             field(313, 172, 167, 44, 'รหัสนักเรียน', S ? S.id : '', true);
             field(85, 222, 395, 38, 'ชุดข้อสอบ / วิชาที่สอบ', String(appState.examName || ''));
+            // ช่องลายเซ็นกรรมการคุมสอบ 2 คน (ใต้กล่องชุดข้อสอบ)
+            [['ลงชื่อ กรรมการคุมสอบคนที่ 1', 85], ['ลงชื่อ กรรมการคุมสอบคนที่ 2', 286]].forEach(([label, bx]) => {
+                card(bx, 266, 194, 44, 6, '#ffffff', MUTED, 1);
+                tx(label, bx + 9, 278, '600 8.5px Prompt, sans-serif', 'left', 176, MUTED);
+                hl(bx + 9, bx + 185, 301, LINE, 0.9, [2, 3]);
+            });
 
             // 6. รหัสนักเรียน
             const hasId = !!sheetLayout.studentId;
