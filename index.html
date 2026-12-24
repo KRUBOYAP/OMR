@@ -761,7 +761,11 @@
                         <p class="text-xs text-slate-500 mt-0.5">ชุดข้อสอบ: <span id="results-exam-title" class="font-semibold text-slate-700">สอบกลางภาค 1/2569</span></p>
                     </div>
 
-                    <div class="flex items-center gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <span id="results-refresh-status" class="text-[11px] text-slate-400">รีเฟรชอัตโนมัติทุก 10 วินาที</span>
+                        <button onclick="refreshResultsNow(true)" id="btn-refresh-results" class="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i> <span id="btn-refresh-results-label">รีเฟรช</span>
+                        </button>
                         <button onclick="toggleAuditLog()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
                             <i data-lucide="history" class="w-4 h-4"></i> ประวัติการตรวจ (Log)
                         </button>
@@ -855,13 +859,7 @@
                 { id: 'sub_2', name: 'คณิตศาสตร์', start: 11, end: 20, pointsPerQ: 2 },
                 { id: 'sub_3', name: 'ภาษาอังกฤษ', start: 21, end: 30, pointsPerQ: 1 }
             ],
-            students: [
-                { id: '67001', name: 'เด็กชายสมชาย ใจดี', room: 'ม.3/1' },
-                { id: '67002', name: 'เด็กหญิงสมหญิง รักเรียน', room: 'ม.3/1' },
-                { id: '67003', name: 'เด็กชายกิตติพงศ์ มุ่งมั่น', room: 'ม.3/2' },
-                { id: '67004', name: 'เด็กหญิงปิยะธิดา สดใส', room: 'ม.3/2' },
-                { id: '67005', name: 'เด็กชายธนากร เก่งกล้า', room: 'ม.3/3' }
-            ],
+            students: [], // เริ่มว่าง (มีปุ่ม "โหลดรายชื่อตัวอย่าง" ในหน้านักเรียน)
             answerKeys: {}, // { 1: 0, 2: 2, ... } where 0=A, 1=B, 2=C, 3=D
             results: []     // Array of graded student records
         };
@@ -1179,10 +1177,11 @@ function cloudConfigPayload() {
     };
     // เซลล์ใน Google Sheets เก็บได้ไม่เกิน 50,000 ตัวอักษร: ตัด log เก่าที่ฝั่งชีตถ้าใหญ่เกิน (ในเครื่องยังเก็บครบ)
     let n = JSON.stringify(obj).length;
-    while (n > 44000 && obj.logs.length > 0) {
+    while (n > 300000 && obj.logs.length > 0) {
         obj.logs = obj.logs.slice(Math.max(1, Math.ceil(obj.logs.length * 0.2)));
         n = JSON.stringify(obj).length;
     }
+    if (n > 900000) throw new Error('ข้อมูลชุดข้อสอบ/เฉลยใหญ่เกินไปสำหรับซิงก์ ลองลบชุดข้อสอบที่ไม่ใช้แล้ว');
     return obj;
 }
 
@@ -1333,6 +1332,22 @@ function pendingIds() { if (!Array.isArray(appState.pendingResultIds)) appState.
 function markPending(id) { const p = pendingIds(); if (!p.includes(id)) p.push(id); }
 function persistQuiet() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {} }
 function unmarkPending(ids) { appState.pendingResultIds = pendingIds().filter(x => !ids.includes(x)); persistQuiet(); }
+// ผลตรวจที่ลบในเครื่องแล้วแต่ยังลบบนชีตไม่สำเร็จ: ต้องไม่ถูกดึงกลับมา และจะลองลบซ้ำ
+function pendingDeletes() { if (!Array.isArray(appState.pendingDeleteIds)) appState.pendingDeleteIds = []; return appState.pendingDeleteIds; }
+function markDeleted(ids) { const p = pendingDeletes(); ids.forEach(id => { if (!p.includes(id)) p.push(id); }); }
+function unmarkDeleted(ids) { appState.pendingDeleteIds = pendingDeletes().filter(x => !ids.includes(x)); persistQuiet(); }
+async function cloudDeleteResults(ids) {
+    if (!ids.length) return null;
+    let r;
+    try { r = await cloudCall('deleteResults', { ids: ids }); }
+    catch (e) {
+        // Code.gs เวอร์ชันเก่ายังไม่มี deleteResults: ลบทีละรายการแทน
+        if (/ไม่รู้จัก action/.test(String((e && e.message) || e))) { for (const id of ids) r = await cloudCall('deleteResult', { id: id }); }
+        else throw e;
+    }
+    if (r) unmarkDeleted(ids);
+    return r;
+}
 let _lastSynced = { config: '', students: '' }, _cloudChecked = false;
 function scheduleCloudSync() {
     if (JSON.stringify(appState.students) !== _lastSynced.students && !appState.studentsDirty) { appState.studentsDirty = true; persistQuiet(); }
@@ -1346,7 +1361,9 @@ function scheduleCloudSync() {
             const remote = await cloudCall('load');
             mergeCloudSets(remote.config);
             const _nBefore = (appState.students || []).length;
+            const _wasDirty = !!appState.studentsDirty;
             mergeStudents(remote.students);
+            if (!_wasDirty) _lastSynced.students = JSON.stringify(appState.students);
             if (before !== JSON.stringify([appState.sets, appState.activeSetId]) || _nBefore !== appState.students.length) { renderAll(); renderLayoutInfo(); }
             const cfgJson = JSON.stringify(cloudConfigPayload());
             const stuJson = JSON.stringify(appState.students);
@@ -1357,6 +1374,8 @@ function scheduleCloudSync() {
             if (stuJson !== _lastSynced.students) {
                 await cloudCall('saveStudents', { students: appState.students });
                 _lastSynced.students = stuJson;
+                appState.studentsDirty = false; appState.deletedStudentIds = []; persistQuiet();
+            } else if (appState.studentsDirty) {
                 appState.studentsDirty = false; appState.deletedStudentIds = []; persistQuiet();
             }
             if (!_cloudChecked) {
@@ -1388,8 +1407,10 @@ async function cloudPull() {
         return;
     }
     window._cloudPulling = true;
+    let keepLocal, keepStudents, localOnly, delIds = [];
+    try {
     const merged = mergeCloudSets(d.config);
-    const keepLocal = !merged && (appState.sets || []).length > 1; // ชีตยังเป็นแบบชุดเดียว: ไม่ทับชุดในเครื่อง
+    keepLocal = !merged && (appState.sets || []).length > 1; // ชีตยังเป็นแบบชุดเดียว: ไม่ทับชุดในเครื่อง
     if (!merged && !keepLocal) {
         appState.examName = d.config.examName || appState.examName;
         appState.choiceType = d.config.choiceType || appState.choiceType;
@@ -1400,17 +1421,22 @@ async function cloudPull() {
     const _oldNo = {};
     appState.students.forEach(st => { if (st.no) _oldNo[st.id] = st.no; });
     // รายชื่อที่แก้ในเครื่องแต่ยังไม่ขึ้นชีต (ซิงก์ครั้งก่อนล้มเหลว) ต้องไม่ถูกทับ
-    const keepStudents = !!appState.studentsDirty && (appState.students || []).length > 0;
+    keepStudents = !!appState.studentsDirty && (appState.students || []).length > 0;
     mergeStudents(d.students);
+    if (!appState.studentsDirty) _lastSynced.students = JSON.stringify(appState.students);
     // ผลตรวจ: ใช้ของชีตเป็นหลัก + เก็บผลที่บันทึกในเครื่องแล้วยังไม่ขึ้นชีตไว้ แล้วอัปโหลดตามขึ้นไป
-    const serverIds = new Set(d.results.map(r => r.id));
+    delIds = pendingDeletes().slice();
+    const delSet = new Set(delIds);
+    const serverRes = d.results.filter(r => !delSet.has(r.id)); // ลบในเครื่องแล้ว ห้ามดึงกลับ
+    const serverIds = new Set(serverRes.map(r => r.id));
     const pend = new Set(pendingIds());
-    const localOnly = (appState.results || []).filter(r => pend.has(r.id) && !serverIds.has(r.id));
-    appState.pendingResultIds = pendingIds().filter(id => !serverIds.has(id));
-    appState.results = localOnly.concat(d.results.slice().reverse()); // ในชีตเรียงเก่า->ใหม่ แอปแสดงใหม่->เก่า
+    localOnly = (appState.results || []).filter(r => pend.has(r.id) && !serverIds.has(r.id) && !delSet.has(r.id));
+    appState.pendingResultIds = pendingIds().filter(id => !serverIds.has(id) && !delSet.has(id));
+    appState.results = localOnly.concat(serverRes.slice().reverse()); // ในชีตเรียงเก่า->ใหม่ แอปแสดงใหม่->เก่า
     ensureAnswerKeysPopulated();
     saveToLocalStorage(false);
-    window._cloudPulling = false;
+    } finally { window._cloudPulling = false; }
+    if (delIds.length) cloudDeleteResults(delIds).catch(cloudError);
     renderAll();
     renderLayoutInfo();
     if (keepLocal || keepStudents) scheduleCloudSync(); // อัปโหลดทุกชุด/รายชื่อของเครื่องนี้ขึ้นชีต
@@ -1699,6 +1725,65 @@ window.addEventListener('afterprint', () => {
     }
 });
 
+// ---------- รีเฟรชตารางสรุปผลอัตโนมัติ (ทำงานเฉพาะตอนอยู่ในหน้า "สรุปผลและส่งออก") ----------
+const RESULTS_REFRESH_MS = 10000;
+let _resTimer = null, _resRefreshing = false;
+function resultsTabVisible() {
+    const el = document.getElementById('tab-results');
+    return !!el && !el.classList.contains('hidden');
+}
+async function pullResultsFromCloud() {
+    if (!cloud.url || _syncPending || window._cloudPulling) return false;
+    const d = await cloudCall('load');
+    if (!d || !Array.isArray(d.results)) return false;
+    if (_syncPending || window._cloudPulling) return false; // ระหว่างรอมีการแก้ในเครื่อง ให้รอบซิงก์จัดการ
+    const before = JSON.stringify((appState.results || []).map(r => r.id));
+    const delSet = new Set(pendingDeletes());
+    const serverRes = d.results.filter(r => !delSet.has(r.id));
+    const serverIds = new Set(serverRes.map(r => r.id));
+    const pend = new Set(pendingIds());
+    const localOnly = (appState.results || []).filter(r => pend.has(r.id) && !serverIds.has(r.id) && !delSet.has(r.id));
+    appState.pendingResultIds = pendingIds().filter(id => !serverIds.has(id) && !delSet.has(id));
+    appState.results = localOnly.concat(serverRes.slice().reverse());
+    persistQuiet();
+    if (localOnly.length) {
+        cloudCall('addResults', { results: localOnly.slice().reverse() })
+            .then(r => { if (r) unmarkPending(localOnly.map(x => x.id)); }).catch(() => {});
+    }
+    return before !== JSON.stringify(appState.results.map(r => r.id));
+}
+async function refreshResultsNow(manual) {
+    if (_resRefreshing) return;
+    if (!manual && (!resultsTabVisible() || document.visibilityState !== 'visible')) return;
+    _resRefreshing = true;
+    const btn = document.getElementById('btn-refresh-results');
+    const lbl = document.getElementById('btn-refresh-results-label');
+    const st = document.getElementById('results-refresh-status');
+    if (btn) btn.disabled = true;
+    if (lbl) lbl.textContent = 'กำลังรีเฟรช...';
+    try {
+        let changed = false;
+        try { changed = await pullResultsFromCloud(); }
+        catch (e) { if (manual) cloudError(e); else console.warn('auto refresh', e); }
+        if (resultsTabVisible()) {
+            if (changed || manual) { updateHeaderSummaries(); populateResultsRoomFilter(); renderResultsTable(); }
+        }
+        if (st) st.textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH') + ' · รีเฟรชอัตโนมัติทุก 10 วินาที';
+    } finally {
+        _resRefreshing = false;
+        if (btn) btn.disabled = false;
+        if (lbl) lbl.textContent = 'รีเฟรช';
+    }
+}
+function startResultsAutoRefresh() {
+    stopResultsAutoRefresh();
+    _resTimer = setInterval(() => refreshResultsNow(false), RESULTS_REFRESH_MS);
+}
+function stopResultsAutoRefresh() {
+    if (_resTimer) { clearInterval(_resTimer); _resTimer = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && resultsTabVisible()) refreshResultsNow(false); });
+
 // ---------- ส่งออกคะแนนเป็น Google Sheets สาธารณะ ----------
 function buildScoreTable() {
     const roomFilter = document.getElementById('filter-results-room')?.value || '';
@@ -1791,6 +1876,7 @@ const DEFAULT_LAYOUT = {
     choiceGap: 26,
     bubbleRadius: 8.2,
     studentId: { startX: 530, startY: 132, colGap: 32, rowGap: 18, radius: 6.5, digits: 5, prefix: '' },
+    absent: { x: 436, y: 88, r: 8.2 },
     rowYs: null,
     choiceLabels: null,
     studentIdRegion: null,
@@ -1901,6 +1987,13 @@ function validateLayout(input) {
             else if (M.tr.x - M.tl.x < SHEET_W * 0.4 || M.bl.y - M.tl.y < SHEET_H * 0.4) errors.push('จุดมาร์คห่างกันน้อยเกินไป (ต้องกว้าง/สูงอย่างน้อย 40% ของกระดาษ)');
         }
     }
+    // ช่อง "ขาดสอบ" (กรรมการคุมสอบฝน): ระบุเองได้, null = ไม่มี, ไม่ระบุแต่ระบุ markers เอง = ไม่มี (กระดาษภายนอก)
+    if (input.absent === null || (input.absent === undefined && input.markers !== undefined)) delete L.absent;
+    else if (input.absent !== undefined) {
+        const a = input.absent;
+        const okA = a && ['x', 'y', 'r'].every(k => typeof a[k] === 'number' && isFinite(a[k])) && a.r >= 3 && a.r <= 14 && a.x > 20 && a.x < SHEET_W - 20 && a.y > 20 && a.y < SHEET_H - 20;
+        if (!okA) errors.push('absent ต้องมี x,y,r (r 3-14) อยู่ในกระดาษ'); else L.absent = { x: a.x, y: a.y, r: a.r };
+    }
     if (input.studentIdRegion !== undefined && input.studentIdRegion !== null) {
         const r = input.studentIdRegion;
         const ok = r && ['x', 'y', 'w', 'h'].every(k => typeof r[k] === 'number' && isFinite(r[k]))
@@ -1954,6 +2047,10 @@ function validateLayout(input) {
             M.ml = { x: D.ml.x, y: D.ml.y }; M.mr = { x: D.mr.x, y: D.mr.y };
             M.sub = D.sub.map(p => ({ x: p.x, y: p.y })); M.subSize = D.subSize;
         }
+    }
+    if (!errors.length && L.name === 'มาตรฐาน' && !L.absent && input && input.absent === undefined && input.markers !== undefined) {
+        const D = DEFAULT_LAYOUT.markers, M = L.markers;
+        if (M.size === D.size && ['tl', 'tr', 'bl', 'br'].every(k => M[k].x === D[k].x && M[k].y === D[k].y)) L.absent = Object.assign({}, DEFAULT_LAYOUT.absent);
     }
     return errors.length ? { ok: false, errors } : { ok: true, layout: L };
 }
@@ -2568,6 +2665,7 @@ function clearIdRegion() {
         // 3. TAB NAVIGATION & UI HELPERS
         // =========================================================================
         function switchTab(tabId) {
+            stopResultsAutoRefresh();
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.getElementById(`tab-${tabId}`).classList.remove('hidden');
 
@@ -2590,6 +2688,8 @@ function clearIdRegion() {
             } else if (tabId === 'results') {
                 populateResultsRoomFilter();
                 renderResultsTable();
+                startResultsAutoRefresh();
+                refreshResultsNow(false);
             }
             lucide.createIcons();
         }
@@ -2606,7 +2706,7 @@ function clearIdRegion() {
             };
 
             toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
-            toast.innerHTML = `<span>${message}</span>`;
+            { const _sp = document.createElement('span'); _sp.textContent = message; toast.appendChild(_sp); }
             
             container.appendChild(toast);
             requestAnimationFrame(() => {
@@ -2848,7 +2948,7 @@ function clearIdRegion() {
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 flex-1">
                             <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
-                            <input type="text" value="${sub.name}" oninput="updateSubjectField('${sub.id}', 'name', this.value)"
+                            <input type="text" value="${escHtml(sub.name)}" oninput="updateSubjectField('${sub.id}', 'name', this.value)"
                                 placeholder="ชื่อวิชา" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                         </div>
                         <button onclick="removeSubject('${sub.id}')" title="ลบวิชานี้" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors">
@@ -2996,6 +3096,7 @@ function clearIdRegion() {
                 }
                 const target = findStudentById(editingStudentId);
                 if (target) {
+                    if (target.id !== id) appState.deletedStudentIds = (appState.deletedStudentIds || []).concat(target.id);
                     target.id = id;
                     target.name = name;
                     target.room = room;
@@ -3035,7 +3136,7 @@ function clearIdRegion() {
 
             document.getElementById('student-form-title').innerHTML = `
                 <i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i>
-                แก้ไขข้อมูลนักเรียน (${stu.id})
+                แก้ไขข้อมูลนักเรียน (${escHtml(stu.id)})
             `;
             document.getElementById('btn-submit-student').innerHTML = `
                 <i data-lucide="save" class="w-4 h-4"></i>
@@ -3076,6 +3177,7 @@ function clearIdRegion() {
 
         function clearAllStudents() {
             if (appState.students.length === 0) return;
+            appState.deletedStudentIds = (appState.deletedStudentIds || []).concat(appState.students.map(s => s.id));
             appState.students = [];
             cancelEditStudent();
             saveToLocalStorage(false);
@@ -3187,17 +3289,17 @@ function clearIdRegion() {
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-50/80 transition-colors';
                 tr.innerHTML = `
-                    <td class="py-2.5 px-3 text-slate-600 font-medium">${stu.no || '-'}</td>
-                    <td class="py-2.5 px-3 font-mono font-bold text-indigo-600 tracking-wider">${stu.id}</td>
-                    <td class="py-2.5 px-3 font-medium text-slate-800">${stu.name}</td>
+                    <td class="py-2.5 px-3 text-slate-600 font-medium">${escHtml(stu.no || '-')}</td>
+                    <td class="py-2.5 px-3 font-mono font-bold text-indigo-600 tracking-wider">${escHtml(stu.id)}</td>
+                    <td class="py-2.5 px-3 font-medium text-slate-800">${escHtml(stu.name)}</td>
                     <td class="py-2.5 px-3 text-slate-600">
-                        <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${stu.room || '-'}</span>
+                        <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${escHtml(stu.room || '-')}</span>
                     </td>
                     <td class="py-2.5 px-3 text-right space-x-1">
-                        <button onclick="editStudent('${stu.id}')" title="แก้ไข" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                        <button data-id="${escHtml(stu.id)}" onclick="editStudent(this.dataset.id)" title="แก้ไข" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
                             <i data-lucide="edit-2" class="w-4 h-4"></i>
                         </button>
-                        <button onclick="deleteStudent('${stu.id}')" title="ลบ" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors">
+                        <button data-id="${escHtml(stu.id)}" onclick="deleteStudent(this.dataset.id)" title="ลบ" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
                     </td>
@@ -3257,7 +3359,7 @@ function clearIdRegion() {
                 const prevSheetVal = sheetSel.value;
                 sheetSel.innerHTML = '<option value="">-- กระดาษเปล่าทั่วไป (ไม่ระบุชื่อ) --</option>';
                 appState.students.forEach(s => {
-                    sheetSel.innerHTML += `<option value="${s.id}">${s.no ? 'เลขที่ ' + s.no + ' ' : ''}${s.id} - ${s.name} (${s.room})</option>`;
+                    sheetSel.innerHTML += `<option value="${escHtml(s.id)}">${escHtml(s.no ? 'เลขที่ ' + s.no + ' ' : '')}${escHtml(s.id)} - ${escHtml(s.name)} (${escHtml(s.room)})</option>`;
                 });
                 if (prevSheetVal && findStudentById(prevSheetVal)) {
                     sheetSel.value = prevSheetVal;
@@ -3761,6 +3863,9 @@ function clearIdRegion() {
             }
         }
 
+        // กลับมาที่หน้านี้ได้โดยไม่รีโหลด (เช่น กดยกเลิกในแอปกล้อง) = ไม่ใช่กรณีหน้าถูกรีโหลด ให้เคลียร์ธง
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(clearCamPending, 2500); });
+
         // ถ้าหน้าเว็บถูกรีโหลดระหว่างที่เปิดแอปกล้องของมือถือ (เครื่องหน่วยความจำน้อย) แจ้งวิธีแก้ให้ครั้งเดียว
         document.addEventListener('DOMContentLoaded', () => {
             try {
@@ -4171,7 +4276,7 @@ function clearIdRegion() {
                 subContainer.innerHTML += `
                     <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-1.5">
                         <div class="flex justify-between items-center text-xs">
-                            <span class="font-bold text-slate-800">${s.name}</span>
+                            <span class="font-bold text-slate-800">${escHtml(s.name)}</span>
                             <span class="font-bold text-indigo-600">${s.score} / ${s.maxScore} คะแนน</span>
                         </div>
                         <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
@@ -4211,9 +4316,9 @@ function clearIdRegion() {
                 matchBox.innerHTML = `
                     <div class="flex items-center gap-2 font-semibold">
                         <i data-lucide="user-check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                        <span>${stu.name}</span>
+                        <span>${escHtml(stu.name)}</span>
                     </div>
-                    <span class="bg-white border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-lg font-medium">${stu.room || '-'}</span>
+                    <span class="bg-white border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-lg font-medium">${escHtml(stu.room || '-')}</span>
                 `;
                 if (quickPick) quickPick.value = stu.id;
             } else {
@@ -4633,7 +4738,8 @@ function clearIdRegion() {
             appState.results = appState.results.filter(r => r.id !== id);
             appState.pendingResultIds = pendingIds().filter(x => x !== id);
             setTimeout(populateScanQuickPick, 0);
-            cloudCall('deleteResult', { id: id }).catch(cloudError);
+            markDeleted([id]);
+            cloudDeleteResults([id]).catch(cloudError);
             saveToLocalStorage(false);
             updateHeaderSummaries();
             populateResultsRoomFilter();
@@ -4644,7 +4750,8 @@ function clearIdRegion() {
             const mine = setResults();
             if (!mine.length || !confirm(`ลบผลตรวจ ${mine.length} รายการของชุด "${appState.examName}" ใช่หรือไม่?`)) return;
             appState.results = appState.results.filter(r => !mine.includes(r));
-            mine.forEach(r => cloudCall('deleteResult', { id: r.id }).catch(cloudError));
+            markDeleted(mine.map(r => r.id));
+            cloudDeleteResults(mine.map(r => r.id)).catch(cloudError);
             logEvent('ล้างผลตรวจทั้งชุด', `${mine.length} รายการ`);
             { const _gone = new Set(mine.map(r => r.id)); appState.pendingResultIds = pendingIds().filter(x => !_gone.has(x)); }
             setTimeout(populateScanQuickPick, 0);
@@ -4698,7 +4805,7 @@ function clearIdRegion() {
 
             roomSel.innerHTML = '<option value="">ทุกห้องเรียน</option>';
             Array.from(rooms).sort().forEach(rm => {
-                roomSel.innerHTML += `<option value="${rm}">${rm}</option>`;
+                roomSel.innerHTML += `<option value="${escHtml(rm)}">${escHtml(rm)}</option>`;
             });
             if (prevVal && rooms.has(prevVal)) {
                 roomSel.value = prevVal;
@@ -4718,7 +4825,7 @@ function clearIdRegion() {
                 <th class="py-3 px-4 text-center">ห้อง</th>
             `;
             appState.subjects.forEach(sub => {
-                headHtml += `<th class="py-3 px-4 text-center">${sub.name}</th>`;
+                headHtml += `<th class="py-3 px-4 text-center">${escHtml(sub.name)}</th>`;
             });
             headHtml += `
                 <th class="py-3 px-4 text-center">คะแนนรวม</th>
@@ -4758,10 +4865,10 @@ function clearIdRegion() {
                 tr.className = 'hover:bg-slate-50/80 transition-colors';
                 tr.innerHTML = `
                     <td class="py-3 px-4 text-slate-500">${filteredResults.length - index}</td>
-                    <td class="py-3 px-4 font-mono font-bold text-slate-900 tracking-wider">${rec.studentId}</td>
-                    <td class="py-3 px-4 font-medium text-slate-800">${displayName}</td>
+                    <td class="py-3 px-4 font-mono font-bold text-slate-900 tracking-wider">${escHtml(rec.studentId)}</td>
+                    <td class="py-3 px-4 font-medium text-slate-800">${escHtml(displayName)}</td>
                     <td class="py-3 px-4 text-center">
-                        <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${displayRoom}</span>
+                        <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${escHtml(displayRoom)}</span>
                     </td>
                     ${subCells}
                     <td class="py-3 px-4 text-center font-bold text-indigo-600">${rec.totalScore} / ${rec.maxScore}</td>
@@ -4771,7 +4878,7 @@ function clearIdRegion() {
                     </td>
                     <td class="py-3 px-4 text-xs text-slate-600">${escHtml(rec.inspector || '-')}</td>
                     <td class="py-3 px-4 text-right">
-                        <button onclick="deleteResultRecord('${rec.id}')" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors" title="ลบรายการนี้">
+                        <button data-id="${escHtml(rec.id)}" onclick="deleteResultRecord(this.dataset.id)" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors" title="ลบรายการนี้">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
                     </td>
@@ -4794,8 +4901,9 @@ function clearIdRegion() {
                 headers.push(`${sub.name} (คะแนน)`);
             });
             headers.push('คะแนนรวม', 'คะแนนเต็ม', 'ตอบถูก (ข้อ)', 'ตอบผิด (ข้อ)', 'ไม่ฝน/โมฆะ (ข้อ)', 'เวลาที่ตรวจ', 'ผู้ตรวจ');
+            const _q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
 
-            const rows = [headers.join(',')];
+            const rows = [headers.map(_q).join(',')];
 
             const _csvRecs = filteredResultRecords(false);
             if (!_csvRecs.length) { showToast('ไม่มีผลคะแนนตามตัวกรองที่เลือก', 'warning'); return; }
@@ -4806,15 +4914,15 @@ function clearIdRegion() {
 
                 const row = [
                     idx + 1,
-                    `"${rec.studentId}"`,
-                    `"${displayName}"`,
-                    `"${displayRoom}"`
+                    _q(rec.studentId),
+                    _q(displayName),
+                    _q(displayRoom)
                 ];
                 appState.subjects.forEach(sub => {
                     const foundSub = rec.subjectScores.find(s => s.id === sub.id || s.name === sub.name);
                     row.push(foundSub ? foundSub.score : 0);
                 });
-                row.push(rec.totalScore, rec.maxScore, rec.correctCount, rec.wrongCount, rec.invalidCount, `"${rec.timestamp}"`, `"${String(rec.inspector || '-').replace(/"/g, '""')}"`);
+                row.push(rec.totalScore, rec.maxScore, rec.correctCount, rec.wrongCount, rec.invalidCount, _q(rec.timestamp), `"${String(rec.inspector || '-').replace(/"/g, '""')}"`);
                 rows.push(row.join(','));
             });
 
@@ -4827,7 +4935,7 @@ function clearIdRegion() {
             link.href = url;
             link.download = `ผลคะแนน_${appState.examName.replace(/\s+/g, '_')}.csv`;
             link.click();
-            URL.revokeObjectURL(url);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
 
             showToast('ส่งออกไฟล์ CSV เรียบร้อยแล้ว', 'success');
         }
