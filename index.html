@@ -2212,10 +2212,18 @@ function idGeom() {
     const startX = L.startX + shift;
     return { digits: f.digits, prefix: f.prefix, shift, startX, boxX0: L.startX - 30, boxW: (startX + (f.digits - 1) * L.colGap + 42) - (L.startX - 30) };
 }
-// ตรวจรูปแบบรหัสจากรายชื่อนักเรียน: เลือกแบบ (ตัวนำหน้า, จำนวนหลักท้ายรหัส) ที่พบมากที่สุด
+// คืนรายชื่อนักเรียนที่อยู่ในชุดข้อสอบปัจจุบัน (ถ้ามีคนระบุ setId ตรงกับชุดนี้ จะใช้เฉพาะกลุ่มนั้น; ถ้าไม่มีเลยจะ fallback ใช้ทั้งหมด)
+function studentsInActiveSet() {
+    const all = appState.students || [];
+    const inSet = all.filter(s => s.setId && s.setId === appState.activeSetId);
+    return { list: inSet.length ? inSet : all, filtered: inSet.length > 0 };
+}
+
+// ตรวจรูปแบบรหัสจากรายชื่อนักเรียนของชุดข้อสอบที่เปิดอยู่
 function detectIdFormatFromStudents() {
+    const { list, filtered } = studentsInActiveSet();
     const cnt = {};
-    (appState.students || []).forEach(s => {
+    list.forEach(s => {
         const m = String(s.id).toUpperCase().match(/^(.*?)(\d+)$/);
         if (!m || m[2].length > 7) return;
         const k = m[1] + '|' + m[2].length;
@@ -2224,7 +2232,7 @@ function detectIdFormatFromStudents() {
     const best = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
     if (!best) return null;
     const [prefix, d] = best.split('|');
-    return { prefix, digits: Number(d), count: cnt[best], total: (appState.students || []).length };
+    return { prefix, digits: Number(d), count: cnt[best], total: list.length, filtered };
 }
 function getLayoutCapacity() {
     return sheetLayout.columnX.length * sheetLayout.questionsPerColumn;
@@ -2918,7 +2926,7 @@ let _autoIdTried = false;
 function autoApplyIdFormat() {
     const L = sheetLayout.studentId;
     if (!L || L.fmtSet || _autoIdTried) return false;
-    const stu = appState.students || [];
+    const stu = studentsInActiveSet().list;
     if (stu.length < 3) return false;
     _autoIdTried = true;
     const sg = detectIdFormatFromStudents();
@@ -2945,16 +2953,17 @@ function renderIdFormatCard() {
     if (pi && document.activeElement !== pi) pi.value = f.prefix;
     if (ds) ds.value = String(f.digits);
     document.getElementById('id-format-preview').textContent = f.prefix + '#'.repeat(f.digits);
-    const stu = appState.students || [];
+    const { list: stu, filtered } = studentsInActiveSet();
     const bad = stu.filter(s => idDigitString(s.id) === null);
     const note = document.getElementById('id-format-note');
     let html = `นักเรียนฝนรหัส = ตัวนำหน้าที่พิมพ์ไว้ + ตัวเลข ${f.digits} หลักในตาราง`;
     if (stu.length) {
-        if (!bad.length) html += ` · รหัสนักเรียนทั้ง ${stu.length} คนตรงรูปแบบ`;
+        const scopeLabel = filtered ? `ของชุด "${escHtml(appState.examName)}" ` : '';
+        if (!bad.length) html += ` · รหัสนักเรียน${scopeLabel}ทั้ง ${stu.length} คนตรงรูปแบบ`;
         else {
             const sg = detectIdFormatFromStudents();
-            html += ` · <b class="text-amber-700">${bad.length}/${stu.length} คนรหัสไม่ตรงรูปแบบ</b> (เช่น ${escHtml(bad[0].id)})`;
-            if (sg && (sg.prefix !== f.prefix || sg.digits !== f.digits)) html += ` · รายชื่อส่วนใหญ่เป็น <b>${escHtml(sg.prefix)}${'#'.repeat(sg.digits)}</b> (${sg.count} คน) กด "ตรวจจากรายชื่อนักเรียน"`;
+            html += ` · <b class="text-amber-700">${bad.length}/${stu.length} คน${scopeLabel}รหัสไม่ตรงรูปแบบ</b> (เช่น ${escHtml(bad[0].id)})`;
+            if (sg && (sg.prefix !== f.prefix || sg.digits !== f.digits)) html += ` · รายชื่อ${scopeLabel}ส่วนใหญ่เป็น <b>${escHtml(sg.prefix)}${'#'.repeat(sg.digits)}</b> (${sg.count} คน) กด "ตรวจจากรายชื่อนักเรียน"`;
         }
     }
     note.innerHTML = html + '<br>เปลี่ยนรูปแบบแล้วต้องพิมพ์กระดาษใหม่ กระดาษที่พิมพ์ไว้เดิมใช้กับรูปแบบใหม่ไม่ได้';
@@ -2980,7 +2989,8 @@ function suggestIdFormat() {
     if (!sg) { showToast('ไม่พบรูปแบบรหัสที่ลงท้ายด้วยตัวเลขในรายชื่อนักเรียน', 'warning'); return; }
     document.getElementById('id-format-prefix').value = sg.prefix;
     document.getElementById('id-format-digits').value = String(Math.min(7, sg.digits));
-    showToast(`รายชื่อส่วนใหญ่ (${sg.count}/${sg.total} คน) เป็น ${sg.prefix}${'#'.repeat(sg.digits)} กด "ใช้รูปแบบนี้" เพื่อยืนยัน`, 'info');
+    const scope = sg.filtered ? `ของชุด "${appState.examName}" ` : '';
+    showToast(`รายชื่อ${scope}ส่วนใหญ่ (${sg.count}/${sg.total} คน) เป็น ${sg.prefix}${'#'.repeat(sg.digits)} กด "ใช้รูปแบบนี้" เพื่อยืนยัน`, 'info');
 }
 
 function applyLayout(layout, quiet) {
@@ -3403,6 +3413,7 @@ function clearIdRegion() {
             appState.sets[i] = now;
         }
         function loadSet(set) {
+            _autoIdTried = false;
             const d = copyOf(set);
             appState.activeSetId = d.id;
             appState.examName = d.examName;
