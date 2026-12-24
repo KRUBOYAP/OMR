@@ -342,7 +342,7 @@
                                 </div>
                             </div>
                             <div class="grid grid-cols-4 gap-3">
-                                <div class="col-span-3">
+                                <div class="col-span-2">
                                     <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อ - นามสกุล *</label>
                                     <input type="text" id="input-student-name" placeholder="เช่น เด็กชายสมชาย ใจดี"
                                         onkeydown="if(event.key==='Enter') saveStudentForm()"
@@ -354,6 +354,13 @@
                                         oninput="this.value = this.value.replace(/[^0-9]/g, '')"
                                         onkeydown="if(event.key==='Enter') saveStudentForm()"
                                         class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">ชุดข้อสอบ</label>
+                                    <select id="input-student-set"
+                                        class="w-full rounded-xl border border-slate-300 px-2 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                        <option value="">ไม่ระบุ (ทุกชุด)</option>
+                                    </select>
                                 </div>
                             </div>
                             <button onclick="saveStudentForm()" id="btn-submit-student" class="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2.5 rounded-xl transition-colors shadow-sm">
@@ -410,6 +417,10 @@
                                 </h2>
                             </div>
                             <div class="flex items-center gap-2">
+                                <select id="filter-student-set" onchange="renderStudentsTable()"
+                                    class="text-xs bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="">ทุกชุดข้อสอบ</option>
+                                </select>
                                 <div class="relative">
                                     <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
                                     <input type="text" id="search-student-input" oninput="renderStudentsTable()" placeholder="ค้นหารหัส / ชื่อ / ห้อง..."
@@ -429,6 +440,7 @@
                                         <th class="py-2.5 px-3">รหัสนักเรียน</th>
                                         <th class="py-2.5 px-3">ชื่อ - นามสกุล</th>
                                         <th class="py-2.5 px-3">ห้องเรียน</th>
+                                        <th class="py-2.5 px-3">ชุดข้อสอบ</th>
                                         <th class="py-2.5 px-3 text-right">จัดการ</th>
                                     </tr>
                                 </thead>
@@ -1812,12 +1824,12 @@ function parseDelimited(text) {
 function mapStudentRows(rows) {
     rows = rows.map(r => r.map(c => String(c == null ? '' : c).trim())).filter(r => r.some(c => c));
     if (!rows.length) return { error: 'ไฟล์ว่างเปล่า' };
-    let col = { id: 0, name: 1, room: 2, no: 3, first: -1, last: -1, prefix: -1 };
+    let col = { id: 0, name: 1, room: 2, no: 3, set: 4, first: -1, last: -1, prefix: -1 };
     let start = 0;
     const hasHeader = rows[0].some(c => /รหัส|เลขประจำตัว|ชื่อ|ห้อง|ชั้น|เลขที่|^(id|no|name|room|class)\b/i.test(c))
         && !rows[0].some(c => /\d/.test(c) && !/[ก-๙]/.test(c) && isValidStudentId(normalizeStudentId(c)));
     if (hasHeader) {
-        col = { id: -1, name: -1, room: -1, no: -1, first: -1, last: -1, prefix: -1 };
+        col = { id: -1, name: -1, room: -1, no: -1, set: -1, first: -1, last: -1, prefix: -1 };
         rows[0].forEach((c, i) => {
             const t = c.replace(/\s/g, '').toLowerCase();
             if (/รหัส|เลขประจำตัว|^id$|studentid/.test(t)) { if (col.id < 0) col.id = i; }
@@ -1827,6 +1839,7 @@ function mapStudentRows(rows) {
             else if (/^ชื่อ$|firstname|ชื่อจริง/.test(t)) { if (col.first < 0) col.first = i; }
             else if (/^นามสกุล$|^สกุล$|lastname/.test(t)) { if (col.last < 0) col.last = i; }
             else if (/ห้อง|ชั้น|room|class/.test(t)) { if (col.room < 0) col.room = i; }
+            else if (/ชุด|set|exam/.test(t)) { if (col.set < 0) col.set = i; }
         });
         start = 1;
     }
@@ -1841,10 +1854,11 @@ function mapStudentRows(rows) {
             : [col.prefix >= 0 ? r[col.prefix] : '', r[col.first], col.last >= 0 ? r[col.last] : ''].filter(Boolean).join(' ');
         const room = (col.room >= 0 && r[col.room]) ? r[col.room] : '-';
         const no = col.no >= 0 ? _digits(r[col.no]).replace(/[^0-9]/g, '') : '';
+        const setId = col.set >= 0 ? resolveSetIdFromText(r[col.set]) : '';
         if (isValidStudentId(id) && name) {
             if (seenIds.has(id)) dups.push({ row: i + 1, id, first: seenIds.get(id) });
             else seenIds.set(id, i + 1);
-            list.push({ id, name, room, no });
+            list.push({ id, name, room, no, setId });
         } else {
             skipped++;
             bad.push({ row: i + 1, raw: String(r[col.id] || ''), reason: !name ? 'ไม่มีชื่อ' : 'รหัสไม่ถูกต้อง (ต้องมี A-Z/0-9 อย่างน้อย 1 ตัว)' });
@@ -1857,8 +1871,8 @@ function upsertStudents(list) {
     let added = 0, updated = 0;
     list.forEach(s => {
         const ex = findStudentById(s.id);
-        if (ex) { ex.name = s.name; ex.room = s.room; if (s.no) ex.no = s.no; updated++; }
-        else { appState.students.push({ id: s.id, name: s.name, room: s.room, no: s.no || '' }); added++; }
+        if (ex) { ex.name = s.name; ex.room = s.room; if (s.no) ex.no = s.no; if (s.setId !== undefined && s.setId !== '') ex.setId = s.setId; updated++; }
+        else { appState.students.push({ id: s.id, name: s.name, room: s.room, no: s.no || '', setId: s.setId || '' }); added++; }
     });
     appState.students.sort((a, b) => a.id.localeCompare(b.id));
     saveToLocalStorage(false);
@@ -3431,12 +3445,67 @@ function clearIdRegion() {
             appState.sets = appState.sets.filter(x => x.id !== appState.activeSetId);
             loadSet(appState.sets[0]);
         }
+        // คืนชื่อชุดข้อสอบจาก setId
+        function getSetNameById(setId) {
+            if (!setId) return '';
+            const s = (appState.sets || []).find(x => x.id === setId);
+            return s ? (s.id === appState.activeSetId ? appState.examName : s.examName) : setId;
+        }
+
+        // หา setId จากข้อความ (รับได้ทั้ง id ตรงๆ หรือชื่อชุดข้อสอบ)
+        function resolveSetIdFromText(text) {
+            const t = String(text || '').trim();
+            if (!t) return '';
+            const sets = appState.sets || [];
+            const byId = sets.find(x => x.id === t);
+            if (byId) return byId.id;
+            const byName = sets.find(x => String(x.id === appState.activeSetId ? appState.examName : x.examName).trim() === t);
+            return byName ? byName.id : '';
+        }
+
+        // อัปเดตตัวเลือกใน dropdown ชุดข้อสอบของหน้านักเรียน
+        function populateStudentSetSelects() {
+            const sets = appState.sets || [];
+            const formSel = document.getElementById('input-student-set');
+            const filterSel = document.getElementById('filter-student-set');
+
+            if (formSel) {
+                const prev = formSel.value;
+                formSel.innerHTML = '<option value="">ไม่ระบุ (ทุกชุด)</option>';
+                sets.forEach(s => {
+                    const label = (s.id === appState.activeSetId ? appState.examName : s.examName) || 'ไม่ระบุชื่อ';
+                    formSel.add(new Option(label, s.id));
+                });
+                formSel.value = sets.some(s => s.id === prev) ? prev : '';
+            }
+
+            if (filterSel) {
+                const prev = filterSel.value;
+                filterSel.innerHTML = '<option value="">ทุกชุดข้อสอบ</option><option value="__none__">ไม่ระบุชุด</option>';
+                sets.forEach(s => {
+                    const label = (s.id === appState.activeSetId ? appState.examName : s.examName) || 'ไม่ระบุชื่อ';
+                    filterSel.add(new Option(label, s.id));
+                });
+                if (prev === '__none__' || sets.some(s => s.id === prev)) filterSel.value = prev;
+            }
+        }
+
+        function updateStudentSetInline(studentId, setId) {
+            const stu = findStudentById(studentId);
+            if (!stu) return;
+            stu.setId = setId;
+            saveToLocalStorage(false);
+            populateStudentDropdowns();
+            showToast(`อัปเดตชุดข้อสอบของ ${stu.name} แล้ว`, 'success');
+        }
+
         function renderSetBar() {
             const sel = document.getElementById('set-select');
             if (!sel || !appState.sets) return;
             sel.innerHTML = '';
             appState.sets.forEach(x => sel.add(new Option((x.id === appState.activeSetId ? appState.examName : x.examName) || 'ไม่ระบุชื่อ', x.id)));
             sel.value = appState.activeSetId;
+            populateStudentSetSelects();
         }
 
         function renderAll() {
@@ -3721,6 +3790,7 @@ function clearIdRegion() {
             const name = nameInput.value.trim();
             const room = roomInput.value.trim() || '-';
             const no = (document.getElementById('input-student-no')?.value || '').replace(/[^0-9]/g, '');
+            const setId = document.getElementById('input-student-set')?.value || '';
 
             if (!isValidStudentId(id)) {
                 showToast('รหัสนักเรียนใช้ได้เฉพาะ A-Z, 0-9 และ - (ยาวไม่เกิน 24 ตัว) เช่น 67001 หรือ KBS-2570-0123', 'warning');
@@ -3746,6 +3816,7 @@ function clearIdRegion() {
                     target.name = name;
                     target.room = room;
                     target.no = no;
+                    target.setId = setId;
                 }
                 cancelEditStudent();
                 showToast(`แก้ไขข้อมูลนักเรียนรหัส ${id} เรียบร้อยแล้ว`, 'success');
@@ -3755,11 +3826,12 @@ function clearIdRegion() {
                     showToast(`รหัสนักเรียน ${id} มีอยู่ในระบบแล้ว`, 'error');
                     return;
                 }
-                appState.students.push({ id, name, room, no });
+                appState.students.push({ id, name, room, no, setId });
                 appState.students.sort((a, b) => a.id.localeCompare(b.id));
                 idInput.value = '';
                 nameInput.value = '';
                 if (document.getElementById('input-student-no')) document.getElementById('input-student-no').value = '';
+                if (document.getElementById('input-student-set')) document.getElementById('input-student-set').value = '';
                 showToast(`เพิ่มนักเรียน ${name} (${id}) เรียบร้อยแล้ว`, 'success');
             }
 
@@ -3778,6 +3850,7 @@ function clearIdRegion() {
             document.getElementById('input-student-name').value = stu.name;
             document.getElementById('input-student-room').value = stu.room === '-' ? '' : stu.room;
             document.getElementById('input-student-no').value = stu.no || '';
+            if (document.getElementById('input-student-set')) document.getElementById('input-student-set').value = stu.setId || '';
 
             document.getElementById('student-form-title').innerHTML = `
                 <i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i>
@@ -3797,6 +3870,7 @@ function clearIdRegion() {
             document.getElementById('input-student-name').value = '';
             document.getElementById('input-student-room').value = '';
             document.getElementById('input-student-no').value = '';
+            if (document.getElementById('input-student-set')) document.getElementById('input-student-set').value = '';
             document.getElementById('student-form-title').innerHTML = `
                 <i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i>
                 เพิ่มรายชื่อนักเรียน
@@ -3878,6 +3952,7 @@ function clearIdRegion() {
                 const name = parts[1] || '';
                 const room = parts[2] || '-';
                 const no = (parts[3] || '').replace(/[^0-9]/g, '');
+                const setId = resolveSetIdFromText(parts[4] || '');
 
                 if (isValidStudentId(id) && name) {
                     const existing = findStudentById(id);
@@ -3885,8 +3960,9 @@ function clearIdRegion() {
                         existing.name = name;
                         existing.room = room;
                         if (no) existing.no = no;
+                        if (setId) existing.setId = setId;
                     } else {
-                        appState.students.push({ id, name, room, no });
+                        appState.students.push({ id, name, room, no, setId });
                     }
                     importedCount++;
                 } else {
@@ -3914,12 +3990,16 @@ function clearIdRegion() {
             const search = (document.getElementById('search-student-input')?.value || '').toLowerCase().trim();
             document.getElementById('students-total-label').textContent = appState.students.length;
 
-            const filtered = appState.students.filter(s =>
-                s.id.includes(search) ||
-                String(s.no || '') === search ||
-                s.name.toLowerCase().includes(search) ||
-                (s.room && s.room.toLowerCase().includes(search))
-            );
+            const setFilter = document.getElementById('filter-student-set')?.value || '';
+            const filtered = appState.students.filter(s => {
+                const matchText = s.id.toLowerCase().includes(search) ||
+                    String(s.no || '') === search ||
+                    s.name.toLowerCase().includes(search) ||
+                    (s.room && s.room.toLowerCase().includes(search)) ||
+                    getSetNameById(s.setId).toLowerCase().includes(search);
+                const matchSet = !setFilter || (setFilter === '__none__' ? !s.setId : s.setId === setFilter);
+                return matchText && matchSet;
+            });
 
             if (filtered.length === 0) {
                 tbody.innerHTML = '';
@@ -3933,12 +4013,22 @@ function clearIdRegion() {
             filtered.forEach(stu => {
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-50/80 transition-colors';
+                const setOptionsHtml = '<option value="">ทุกชุด</option>' + (appState.sets || []).map(s => {
+                    const label = (s.id === appState.activeSetId ? appState.examName : s.examName) || 'ไม่ระบุชื่อ';
+                    return `<option value="${escHtml(s.id)}" ${stu.setId === s.id ? 'selected' : ''}>${escHtml(label)}</option>`;
+                }).join('');
                 tr.innerHTML = `
                     <td class="py-2.5 px-3 text-slate-600 font-medium">${escHtml(stu.no || '-')}</td>
                     <td class="py-2.5 px-3 font-mono font-bold text-indigo-600 tracking-wider">${escHtml(stu.id)}</td>
                     <td class="py-2.5 px-3 font-medium text-slate-800">${escHtml(stu.name)}</td>
                     <td class="py-2.5 px-3 text-slate-600">
                         <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${escHtml(stu.room || '-')}</span>
+                    </td>
+                    <td class="py-2.5 px-3">
+                        <select data-id="${escHtml(stu.id)}" onchange="updateStudentSetInline(this.dataset.id, this.value)"
+                            class="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-[140px]">
+                            ${setOptionsHtml}
+                        </select>
                     </td>
                     <td class="py-2.5 px-3 text-right space-x-1">
                         <button data-id="${escHtml(stu.id)}" onclick="editStudent(this.dataset.id)" title="แก้ไข" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
