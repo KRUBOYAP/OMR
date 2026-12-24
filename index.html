@@ -580,6 +580,28 @@
                         <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('bg', this)"></label>
                         <button onclick="removeSheetArt('bg')" id="ss-rm-bg" class="text-rose-600 hover:underline hidden">ลบ</button></span>
                 </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
+                        <span class="font-semibold text-slate-700">ปรับตำแหน่งและขนาด</span>
+                        <select id="pp-kind" onchange="renderPosControls()" class="text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                            <option value="content">กระดาษคำตอบ (จุดมาร์ก หัวกระดาษ ช่องฝน)</option><option value="bg">ภาพพื้นหลังเต็มหน้า</option><option value="top">ภาพแบนเนอร์บน</option><option value="bottom">ภาพแบนเนอร์ล่าง</option>
+                        </select>
+                        <select id="pp-fit" onchange="onPosChange()" class="text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                            <option value="cover">คลุมเต็มหน้า</option><option value="contain">ย่อให้เห็นทั้งภาพ</option><option value="top">กว้างเต็ม ชิดบน</option><option value="bottom">กว้างเต็ม ชิดล่าง</option>
+                        </select>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none"><input type="checkbox" id="pp-drag" onchange="togglePosDrag()" class="rounded border-slate-300"> ลากบนกระดาษตัวอย่าง</label>
+                        <button onclick="resetPos()" class="text-slate-500 hover:text-rose-600 underline">รีเซ็ตตำแหน่ง</button>
+                    </div>
+                    <div class="grid sm:grid-cols-3 gap-3">
+                        <label class="text-xs text-slate-600">ขนาด <span id="pp-s-val" class="font-mono text-slate-800"></span>
+                            <input id="pp-s" type="range" min="30" max="300" step="1" oninput="onPosChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                        <label class="text-xs text-slate-600">เลื่อนซ้าย-ขวา <span id="pp-x-val" class="font-mono text-slate-800"></span>
+                            <input id="pp-x" type="range" min="-400" max="400" step="1" oninput="onPosChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                        <label class="text-xs text-slate-600">เลื่อนขึ้น-ลง <span id="pp-y-val" class="font-mono text-slate-800"></span>
+                            <input id="pp-y" type="range" min="-600" max="600" step="1" oninput="onPosChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                    </div>
+                    <p id="pp-hint" class="text-[11px] text-slate-400"></p>
+                </div>
                 <p id="ss-note" class="text-[11px] text-slate-400">รูปที่อัปโหลดเก็บในเครื่องนี้เท่านั้น (ไม่ซิงก์ขึ้น Google Sheets) ส่วนข้อความหัวกระดาษซิงก์ตามปกติ · ภาพแบนเนอร์จะถูกทำให้จางตามแถบความเข้ม (ถ้าอัปโหลดแบนเนอร์บน จะไม่วาดข้อความหัวกระดาษทับ) · ควรสแกนทดสอบ 1 แผ่นก่อนพิมพ์ทั้งชุด</p>
             </div>
 
@@ -2598,7 +2620,8 @@ function onSheetStyleChange() {
     appState.sheetStyle = {
         project: v('ss-project').value, title: v('ss-title').value, subtitle: v('ss-subtitle').value,
         bg: v('ss-bg').value, bgOpacity: Number(v('ss-opacity').value) / 100, tint: v('ss-tint').value, c1: v('ss-c1').value, c2: v('ss-c2').value,
-        extra: v('ss-extra').value, footer: v('ss-footer').value, titleSize: Number(v('ss-tsize').value) || 0, align: v('ss-align').value, overText: v('ss-overtext').checked
+        extra: v('ss-extra').value, footer: v('ss-footer').value, titleSize: Number(v('ss-tsize').value) || 0, align: v('ss-align').value, overText: v('ss-overtext').checked,
+        pos: (appState.sheetStyle && appState.sheetStyle.pos) || undefined
     };
     saveToLocalStorage(false);
     renderSheetStyleCard(true);
@@ -2611,6 +2634,67 @@ function resetSheetStyle() {
     persistSheetArt(); saveToLocalStorage(false);
     renderSheetStyleCard(); renderAnswerSheetCanvas();
 }
+
+// ---------- ปรับตำแหน่ง/ขนาดภาพพื้นหลังและแบนเนอร์ ----------
+function renderPosControls() {
+    const v = id => document.getElementById(id);
+    if (!v('pp-kind')) return;
+    const kind = v('pp-kind').value, p = getArtPos(kind), has = kind === 'content' || !!SHEET_ART[kind];
+    v('pp-s').min = kind === 'content' ? 50 : 30; v('pp-s').max = kind === 'content' ? 120 : 300;
+    v('pp-fit').value = p.fit; v('pp-fit').classList.toggle('hidden', kind !== 'bg');
+    v('pp-s').value = p.s; v('pp-x').value = p.x; v('pp-y').value = p.y;
+    v('pp-s-val').textContent = p.s + '%'; v('pp-x-val').textContent = p.x + 'px'; v('pp-y-val').textContent = p.y + 'px';
+    ['pp-s', 'pp-x', 'pp-y', 'pp-fit'].forEach(id => { v(id).disabled = !has; });
+    v('pp-hint').textContent = kind === 'content'
+        ? 'ย่อ/เลื่อนจุดมาร์ก หัวกระดาษ และช่องฝนทั้งชุดพร้อมกัน ให้พ้นส่วนที่เป็นภาพ (พื้นหลังอยู่กับที่) · ระบบอ่านหาจุดมาร์กจากภาพถ่ายเอง กระดาษที่พิมพ์ไว้ก่อนปรับจึงยังอ่านได้'
+        : has ? 'เลื่อน/ย่อขยายภาพให้ส่วนที่เป็นลวดลายอยู่นอกพื้นที่ฝนวงกลมและช่องกรอกข้อมูล แล้วสแกนทดสอบก่อนพิมพ์จริง'
+        : 'ยังไม่ได้อัปโหลดภาพชนิดนี้ (อัปโหลดจากปุ่มด้านบนก่อน)';
+}
+let _posRaf = 0;
+function repaintSheetSoon() {
+    cancelAnimationFrame(_posRaf);
+    _posRaf = requestAnimationFrame(() => { if (typeof renderAnswerSheetCanvas === 'function') renderAnswerSheetCanvas(); });
+}
+function onPosChange() {
+    const v = id => document.getElementById(id);
+    const kind = v('pp-kind').value;
+    setArtPos(kind, { fit: v('pp-fit').value, s: Number(v('pp-s').value), x: Number(v('pp-x').value), y: Number(v('pp-y').value) });
+    renderPosControls();   // แสดงค่าจริงหลังจำกัดขอบ
+    saveToLocalStorage(false);
+    repaintSheetSoon();
+}
+function resetPos() {
+    const kind = document.getElementById('pp-kind').value;
+    setArtPos(kind, { fit: 'cover', s: 100, x: 0, y: 0 });
+    saveToLocalStorage(false); renderPosControls(); repaintSheetSoon();
+}
+let _posDragBound = false, _posDrag = null;
+function togglePosDrag() {
+    const on = document.getElementById('pp-drag').checked;
+    const box = document.getElementById('printable-sheet-container');
+    if (!box) return;
+    box.style.cursor = on ? 'move' : '';
+    box.style.touchAction = on ? 'none' : '';
+    if (on && !_posDragBound) {
+        _posDragBound = true;
+        box.addEventListener('pointerdown', e => {
+            if (!document.getElementById('pp-drag').checked) return;
+            const kind = document.getElementById('pp-kind').value;
+            if (kind !== 'content' && !SHEET_ART[kind]) { showToast('ยังไม่ได้อัปโหลดภาพชนิดนี้', 'warning'); return; }
+            const p = getArtPos(kind);
+            _posDrag = { kind, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, k: SHEET_W / box.getBoundingClientRect().width };
+            box.setPointerCapture(e.pointerId); e.preventDefault();
+        });
+        box.addEventListener('pointermove', e => {
+            if (!_posDrag) return;
+            setArtPos(_posDrag.kind, { x: Math.round(_posDrag.ox + (e.clientX - _posDrag.sx) * _posDrag.k), y: Math.round(_posDrag.oy + (e.clientY - _posDrag.sy) * _posDrag.k) });
+            renderPosControls(); repaintSheetSoon();
+        });
+        const end = () => { if (_posDrag) { _posDrag = null; saveToLocalStorage(false); } };
+        box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    }
+}
+
 function renderSheetStyleCard(fromInput) {
     const v = id => document.getElementById(id);
     if (!v('ss-title')) return;
@@ -2624,6 +2708,7 @@ function renderSheetStyleCard(fromInput) {
     v('ss-opacity-val').textContent = Math.round(Number(v('ss-opacity').value)) + '%';
     v('ss-tsize-val').textContent = v('ss-tsize').value + 'px';
     ['logo', 'banner', 'bg', 'top', 'bottom'].forEach(k => v('ss-rm-' + k).classList.toggle('hidden', !SHEET_ART[k]));
+    if (typeof renderPosControls === 'function') renderPosControls();
     const heavy = st.bg !== 'none' && st.bgOpacity > 0.35;
     const note = v('ss-note');
     note.className = 'text-[11px] ' + (heavy ? 'text-amber-700 font-medium' : 'text-slate-400');
@@ -2682,11 +2767,47 @@ function hexA(hex, a) {
     const n = parseInt(h, 16) || 0;
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
-function drawCoverImage(ctx, im, x, y, w, h, anchor) {
-    const k = Math.max(w / im.width, h / im.height), dw = im.width * k, dh = im.height * k;
+function drawCoverImage(ctx, im, x, y, w, h, anchor, pos) {
+    pos = pos || { s: 100, x: 0, y: 0 };
+    const k = Math.max(w / im.width, h / im.height) * (pos.s / 100), dw = im.width * k, dh = im.height * k;
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-    ctx.drawImage(im, x + (w - dw) / 2, anchor === 'bottom' ? y + h - dh : y, dw, dh);
+    ctx.drawImage(im, x + (w - dw) / 2 + pos.x, (anchor === 'bottom' ? y + h - dh : y) + pos.y, dw, dh);
     ctx.restore();
+}
+// ย่อ/ขยับกระดาษคำตอบทั้งชุดบนหน้ากระดาษ (เก็บใน sheetStyle.pos.content) · จำกัดไม่ให้จุดมาร์กหลุดขอบหน้า
+function clampContentPos(p) {
+    const M = sheetLayout.markers, h = M.size / 2 + 5;
+    const xs = [M.tl.x, M.tr.x, M.bl.x, M.br.x], ys = [M.tl.y, M.tr.y, M.bl.y, M.br.y];
+    const minX = Math.min(...xs) - h, maxX = Math.max(...xs) + h, minY = Math.min(...ys) - h, maxY = Math.max(...ys) + h;
+    const s = Math.min(120, Math.max(50, Number(p.s) || 100)), k = s / 100;
+    const x = Math.min(Math.max(Number(p.x) || 0, 2 - minX * k), SHEET_W - 2 - maxX * k);
+    const y = Math.min(Math.max(Number(p.y) || 0, 2 - minY * k), SHEET_H - 2 - maxY * k);
+    return { s, x: Math.round(x), y: Math.round(y) };
+}
+function getContentXf() {
+    const c = clampContentPos(((sheetStyle().pos || {}).content) || {});
+    return { s: c.s / 100, x: c.x, y: c.y };
+}
+// ตำแหน่ง/ขนาดของภาพที่อัปโหลด (bg = พื้นหลังเต็มหน้า, top/bottom = แบนเนอร์) เก็บใน sheetStyle.pos
+function getArtPos(kind) {
+    const p = ((sheetStyle().pos || {})[kind]) || {};
+    return { fit: p.fit || 'cover', s: Number(p.s) || 100, x: Number(p.x) || 0, y: Number(p.y) || 0 };
+}
+function setArtPos(kind, patch) {
+    const st = appState.sheetStyle || {};
+    const pos = Object.assign({}, st.pos || {});
+    pos[kind] = Object.assign(getArtPos(kind), patch);
+    if (kind === 'content') Object.assign(pos[kind], clampContentPos(pos[kind]));
+    appState.sheetStyle = Object.assign({}, st, { pos });
+}
+function bgImageRect(im, p) {
+    const W = SHEET_W, H = SHEET_H;
+    const base = p.fit === 'contain' ? Math.min(W / im.width, H / im.height)
+        : (p.fit === 'top' || p.fit === 'bottom') ? W / im.width
+        : Math.max(W / im.width, H / im.height);
+    const k = base * (p.s / 100), dw = im.width * k, dh = im.height * k;
+    const y = p.fit === 'top' ? 0 : p.fit === 'bottom' ? H - dh : (H - dh) / 2;
+    return { x: (W - dw) / 2 + p.x, y: y + p.y, w: dw, h: dh };
 }
 function drawBannerBackground(ctx, st) {
     const W = SHEET_W, H = SHEET_H, C1 = st.c1 || '#1e3a8a', C2 = st.c2 || '#d4a017';
@@ -2711,7 +2832,7 @@ function drawBannerBackground(ctx, st) {
     };
     // ----- บน -----
     if (SHEET_ART.top) {
-        drawCoverImage(ctx, SHEET_ART.top, 0, 0, W, BANNER_TOP_H, 'top');
+        drawCoverImage(ctx, SHEET_ART.top, 0, 0, W, BANNER_TOP_H, 'top', getArtPos('top'));
         ctx.fillStyle = `rgba(255,255,255,${veil})`; ctx.fillRect(0, 0, W, BANNER_TOP_H);
         const g = ctx.createLinearGradient(0, BANNER_TOP_H - 16, 0, BANNER_TOP_H);
         g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, st.tint || '#ffffff');
@@ -2728,7 +2849,7 @@ function drawBannerBackground(ctx, st) {
     // ----- ล่าง -----
     const BH = H - BANNER_BOT_Y;
     if (SHEET_ART.bottom) {
-        drawCoverImage(ctx, SHEET_ART.bottom, 0, BANNER_BOT_Y, W, BH, 'bottom');
+        drawCoverImage(ctx, SHEET_ART.bottom, 0, BANNER_BOT_Y, W, BH, 'bottom', getArtPos('bottom'));
         ctx.fillStyle = `rgba(255,255,255,${veil})`; ctx.fillRect(0, BANNER_BOT_Y, W, BH);
         const g = ctx.createLinearGradient(0, BANNER_BOT_Y, 0, BANNER_BOT_Y + 16);
         g.addColorStop(0, st.tint || '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -2772,9 +2893,9 @@ function drawSheetBackground(ctx, st) {
     if (st.bg === 'banner') drawBannerBackground(ctx, st);
     else if (st.bg === 'preset') drawPresetBackground(ctx, Math.min(0.6, st.bgOpacity), st.c1, st.c2);
     else if (st.bg === 'image' && SHEET_ART.bg) {
-        const im = SHEET_ART.bg, k = Math.max(SHEET_W / im.width, SHEET_H / im.height);
+        const im = SHEET_ART.bg, r = bgImageRect(im, getArtPos('bg'));
         ctx.save(); ctx.globalAlpha = Math.min(0.6, st.bgOpacity);
-        ctx.drawImage(im, (SHEET_W - im.width * k) / 2, (SHEET_H - im.height * k) / 2, im.width * k, im.height * k);
+        ctx.drawImage(im, r.x, r.y, r.w, r.h);
         ctx.restore();
     }
 }
@@ -3995,6 +4116,11 @@ function clearIdRegion() {
             // 1. พื้นหลัง + กรอบหน้ากระดาษ
             const _st = sheetStyle();
             drawSheetBackground(ctx, _st);
+            // ย่อ/ขยับกระดาษคำตอบทั้งชุด (จุดมาร์ก หัวกระดาษ ช่องฝน) บนหน้ากระดาษ — พื้นหลังไม่เคลื่อนตาม
+            const _xf = getContentXf();
+            ctx.save();
+            ctx.translate(_xf.x, _xf.y);
+            ctx.scale(_xf.s, _xf.s);
             card(20.5, 20.5, SHEET_W - 41, SHEET_H - 41, 10, null, LINE, 1);
 
             // 2. จุดมาร์ก (สี่เหลี่ยมดำทึบ ห้ามเปลี่ยนสี/ตำแหน่ง) · มีพื้นหลังลาย: เว้นขอบขาวรอบจุดเพื่อให้สแกนหาจุดเจอ
@@ -4246,6 +4372,7 @@ function clearIdRegion() {
                 card(80, 1069, 634, 18, 5, TINT, LINE, 1);
                 tx(_st.footer || 'เครื่องจะตรวจข้อมูลตามที่ท่านระบาย  ·  กระดาษคำตอบ หน้า 1', 397, 1081.5, 'bold 10.5px Prompt, sans-serif', 'center', 610, INK);
             }
+            ctx.restore();
         }
 
 function renderAnswerSheetCanvas() {
@@ -5068,18 +5195,19 @@ function renderAnswerSheetCanvas() {
         // works for any marker size, tilt and perspective)
         function findFourCornerMarkers(bin, w, h) {
             const mk = sheetLayout.markers;
-            const regs = [mk.tl, mk.tr, mk.bl, mk.br].map(m => {
-                const ex = m.x / SHEET_W, ey = m.y / SHEET_H;
+            // ค้นหาแต่ละมุมในพื้นที่ 'ครึ่งหน้า' ของภาพ เพราะกระดาษอาจย่อ/ขยับ (ตั้งค่าตำแหน่งกระดาษคำตอบ) หรือถ่ายห่าง
+            const regs = [mk.tl, mk.tr, mk.bl, mk.br].map((m, i) => {
+                const ex = m.x / SHEET_W, ey = m.y / SHEET_H, left = i % 2 === 0, top = i < 2;
                 return {
-                    x0: Math.max(0, Math.floor((ex - 0.30) * w)), x1: Math.min(w, Math.ceil((ex + 0.30) * w)),
-                    y0: Math.max(0, Math.floor((ey - 0.25) * h)), y1: Math.min(h, Math.ceil((ey + 0.25) * h)),
+                    x0: left ? 0 : Math.floor(0.4 * w), x1: left ? Math.ceil(0.6 * w) : w,
+                    y0: top ? 0 : Math.floor(0.45 * h), y1: top ? Math.ceil(0.55 * h) : h,
                     cx: ex * w, cy: ey * h
                 };
             });
             const labels = new Uint8Array(w * h);
             const stack = new Int32Array(w * h);
             const expSide = sheetLayout.markers.size / SHEET_W * w;
-            const minSide = Math.max(6, expSide * 0.3);
+            const minSide = Math.max(6, expSide * 0.2);
             const maxSide = expSide * 2.2;
             const found = [];
 
@@ -5135,7 +5263,7 @@ function renderAnswerSheetCanvas() {
                 }
                 if (!cands.length) return null;
                 cands.sort((a, b) => a.dist - b.dist);
-                found.push(cands.slice(0, 8));
+                found.push(cands.slice(0, 14));
             }
 
             // Choose the 4-marker combination that best matches the sheet's geometry:
