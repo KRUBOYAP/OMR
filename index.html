@@ -9,7 +9,6 @@
     <!-- Google Fonts: Prompt & Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
-    <link rel="icon" type="image/x-icon" href="https://lh3.googleusercontent.com/d/1FXtb808QL77az0t8hOsrnqjQQKrJKRvD">
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
         body {
@@ -679,6 +678,11 @@
                                         onchange="populateScanQuickPick(); searchScannedStudents(document.getElementById('scanned-student-search').value)">
                                     ซ่อนคนที่ตรวจชุดข้อสอบอื่นไปแล้ว<span id="hide-other-count" class="text-slate-400"></span>
                                 </label>
+                                <div id="id-scan-viz-wrap" class="hidden mt-2 space-y-1.5">
+                                    <p class="text-[11px] text-slate-500">การสแกนรหัสนักเรียน <span class="text-emerald-600">วงเขียว = อ่านได้ชัด</span> · <span class="text-rose-600">แดง/? = ไม่ชัดหรือฝนซ้ำ ให้แก้รหัสด้านบน</span></p>
+                                    <canvas id="id-scan-viz" class="border border-slate-200 rounded-lg bg-white max-w-full"></canvas>
+                                    <div id="id-scan-viz-text" class="flex flex-wrap items-center gap-1 font-mono text-sm"></div>
+                                </div>
                                 <div id="scanned-id-crop-wrap" class="hidden mt-2 space-y-1">
                                     <p class="text-[11px] text-slate-500">ภาพรหัสที่มุมกระดาษ <span id="scanned-id-ocr-note" class="text-slate-400"></span></p>
                                     <canvas id="scanned-id-crop" class="border border-slate-200 rounded-lg bg-white max-w-full" style="max-height:70px"></canvas>
@@ -767,6 +771,9 @@
                         <button onclick="refreshResultsNow(true)" id="btn-refresh-results" class="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
                             <i data-lucide="refresh-cw" class="w-4 h-4"></i> <span id="btn-refresh-results-label">รีเฟรช</span>
                         </button>
+                        <button onclick="toggleAttendance()" class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                            <i data-lucide="user-x" class="w-4 h-4"></i> เช็คขาดสอบ <span id="attendance-badge" class="hidden text-[11px] font-bold bg-amber-600 text-white rounded-full px-1.5 py-0.5"></span>
+                        </button>
                         <button onclick="toggleAuditLog()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
                             <i data-lucide="history" class="w-4 h-4"></i> ประวัติการตรวจ (Log)
                         </button>
@@ -780,6 +787,31 @@
                             <i data-lucide="share-2" class="w-4 h-4"></i> ส่งออกเป็น Google Sheets (สาธารณะ)
                         </button>
                     </div>
+                </div>
+
+                <div id="attendance-box" class="hidden mt-4 border border-amber-200 rounded-xl overflow-hidden">
+                    <div class="bg-amber-50 px-3 py-2.5 border-b border-amber-200 space-y-2">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="font-semibold text-amber-900">เช็คขาดสอบ ชุดข้อสอบที่เลือก</span>
+                            <span id="att-chips" class="flex flex-wrap gap-1.5"></span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+                            <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                                <input type="checkbox" id="att-hide-other" checked onchange="renderAttendance()" class="rounded border-slate-300 text-amber-600">
+                                ไม่นับคนที่ตรวจชุดข้อสอบอื่นไปแล้ว
+                            </label>
+                            <span>ใช้ตัวกรองห้องด้านบนร่วมกัน</span>
+                            <button onclick="markAllPendingAbsent()" class="ml-auto bg-amber-600 hover:bg-amber-700 text-white font-medium px-3 py-1.5 rounded-lg">บันทึกขาดสอบทั้งหมดที่ยังไม่ได้ตรวจ</button>
+                            <button onclick="exportAttendanceCSV()" class="text-indigo-600 hover:text-indigo-800 font-medium">ส่งออก CSV</button>
+                        </div>
+                    </div>
+                    <div class="max-h-80 overflow-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-white sticky top-0 text-slate-500"><tr><th class="py-2 px-3">รหัส</th><th class="py-2 px-3">ชื่อ</th><th class="py-2 px-3">ห้อง</th><th class="py-2 px-3">สถานะ</th><th class="py-2 px-3 text-right">จัดการ</th></tr></thead>
+                            <tbody id="att-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                    <p id="att-note" class="px-3 py-2 text-[11px] text-slate-500 border-t border-slate-100"></p>
                 </div>
 
                 <div id="audit-log-box" class="hidden mt-4 border border-slate-200 rounded-xl overflow-hidden">
@@ -1238,6 +1270,111 @@ function auditLogsForView() {
         (l.setId ? l.setId === appState.activeSetId : l.exam === appState.examName) &&
         (!who || (who === '__none__' ? (l.who === '(ไม่ระบุชื่อ)') : l.who === who)));
 }
+// ---------- เช็คขาดสอบจากรายชื่อนักเรียน (ชุดข้อสอบที่เลือก) ----------
+// เข้าสอบ = มีผลตรวจที่ไม่ใช่ขาดสอบ/ยกเลิก, ขาดสอบ = มีป้ายขาดสอบ (กรรมการฝนวง หรือกดบันทึกเอง), ยังไม่ได้ตรวจ = ไม่มีผลเลยในชุดนี้
+function attendanceStatus() {
+    const roomFilter = document.getElementById('filter-results-room')?.value || '';
+    const hideOther = document.getElementById('att-hide-other')?.checked !== false;
+    const byId = new Map();
+    setResults().forEach(r => {
+        const k = normalizeStudentId(r.studentId);
+        const e = byId.get(k) || { att: false, absId: null };
+        if (r.absent) e.absId = r.id; else if (!r.cancelled) e.att = true;
+        byId.set(k, e);
+    });
+    const other = studentCheckStatus().other;
+    const roster = (appState.students || []).filter(s => !roomFilter || (s.room || '-') === roomFilter);
+    const out = { total: roster.length, att: 0, abs: 0, pending: 0, elsewhere: 0, rows: [] };
+    roster.forEach(s => {
+        const k = normalizeStudentId(s.id), e = byId.get(k);
+        if (e && e.att) { out.att++; return; }
+        if (e && e.absId) { out.abs++; out.rows.push({ s, status: 'absent', recId: e.absId }); return; }
+        if (hideOther && other.has(k)) { out.elsewhere++; return; }
+        out.pending++; out.rows.push({ s, status: 'pending' });
+    });
+    return out;
+}
+function updateAttendanceBadge() {
+    const b = document.getElementById('attendance-badge');
+    if (!b) return;
+    const st = attendanceStatus(), n = st.abs + st.pending;
+    b.textContent = n; b.classList.toggle('hidden', !n);
+}
+function renderAttendance() {
+    const body = document.getElementById('att-body');
+    if (!body) return;
+    const st = attendanceStatus();
+    const chip = (t, c) => `<span class="px-2 py-0.5 rounded-full font-semibold ${c}">${t}</span>`;
+    document.getElementById('att-chips').innerHTML =
+        chip(`ทั้งหมด ${st.total}`, 'bg-slate-100 text-slate-700') + chip(`เข้าสอบ ${st.att}`, 'bg-emerald-100 text-emerald-800') +
+        chip(`ขาดสอบ ${st.abs}`, 'bg-slate-800 text-white') + chip(`ยังไม่ได้ตรวจ ${st.pending}`, 'bg-amber-100 text-amber-900') +
+        (st.elsewhere ? chip(`ตรวจชุดอื่นแล้ว ${st.elsewhere}`, 'bg-indigo-50 text-indigo-700') : '');
+    const LIMIT = 300;
+    body.innerHTML = st.rows.slice(0, LIMIT).map(x => `<tr>
+        <td class="py-1.5 px-3 font-mono font-semibold text-slate-800">${escHtml(x.s.id)}</td>
+        <td class="py-1.5 px-3 text-slate-700">${escHtml(x.s.name)}</td>
+        <td class="py-1.5 px-3 text-slate-500">${escHtml(x.s.room || '-')}</td>
+        <td class="py-1.5 px-3">${x.status === 'absent' ? '<span class="font-bold bg-slate-800 text-white rounded px-1.5 py-0.5">ขาดสอบ</span>' : '<span class="font-semibold text-amber-700">ยังไม่ได้ตรวจ</span>'}</td>
+        <td class="py-1.5 px-3 text-right">${x.status === 'absent'
+            ? `<button data-id="${escHtml(x.recId)}" onclick="deleteResultRecord(this.dataset.id)" class="text-slate-500 hover:text-rose-600 font-medium">ยกเลิกขาดสอบ</button>`
+            : `<button data-id="${escHtml(x.s.id)}" onclick="markAbsentById(this.dataset.id)" class="text-amber-700 hover:text-amber-900 font-medium">บันทึกขาดสอบ</button>`}</td></tr>`).join('')
+        || '<tr><td colspan="5" class="py-6 text-center text-slate-400">ไม่มีรายชื่อที่ขาดสอบหรือค้างตรวจ</td></tr>';
+    document.getElementById('att-note').textContent = st.rows.length > LIMIT ? `แสดง ${LIMIT} จาก ${st.rows.length} รายการ (ใช้ตัวกรองห้องเพื่อดูส่วนที่เหลือ หรือส่งออก CSV)` : '';
+    updateAttendanceBadge();
+}
+function toggleAttendance() {
+    const box = document.getElementById('attendance-box');
+    box.classList.toggle('hidden');
+    if (!box.classList.contains('hidden')) renderAttendance();
+}
+function makeAbsentRecord(stu) {
+    const subs = appState.subjects.map(sub => {
+        const n = Math.max(0, sub.end - sub.start + 1);
+        return { id: sub.id, name: sub.name, correct: 0, totalQ: n, score: 0, maxScore: Number((n * sub.pointsPerQ).toFixed(2)) };
+    });
+    return {
+        id: 'res_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        studentId: stu.id, studentName: stu.name, studentRoom: stu.room || '-',
+        totalScore: 0, maxScore: getTotalMaxScore(), correctCount: 0, wrongCount: 0, invalidCount: getTotalQuestions(),
+        subjectScores: subs, timestamp: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+        lowConfidence: false, absent: true, cancelled: false, manualAbsent: true,
+        inspector: getInspector(), savedAt: Date.now(), setId: appState.activeSetId
+    };
+}
+function commitAbsentRecords(stus) {
+    if (!stus.length) return;
+    if (!getInspector()) {
+        showToast('กรุณากรอกชื่อผู้ตรวจที่แท็บสแกนก่อน (ใช้บันทึกว่าใครเป็นคนกดขาดสอบ)', 'warning');
+        return;
+    }
+    const recs = stus.map(makeAbsentRecord);
+    recs.forEach((rec, i) => { rec.id += '_' + i; appState.results.unshift(rec); appState.resultSet[rec.id] = appState.activeSetId; markPending(rec.id); });
+    logEvent('บันทึกขาดสอบ', stus.length === 1 ? `${stus[0].id} ${stus[0].name}` : `${stus.length} คน (กดบันทึกจากรายชื่อ)`);
+    cloudCall('addResults', { results: recs }).then(r => { if (r) unmarkPending(recs.map(x => x.id)); }).catch(cloudError);
+    saveToLocalStorage(false);
+    updateHeaderSummaries(); populateResultsRoomFilter(); renderResultsTable(); populateScanQuickPick();
+    showToast(`บันทึกขาดสอบ ${stus.length} คนแล้ว`, 'success');
+}
+function markAbsentById(id) {
+    const s = findStudentById(id);
+    if (s) commitAbsentRecords([s]);
+}
+function markAllPendingAbsent() {
+    const list = attendanceStatus().rows.filter(x => x.status === 'pending').map(x => x.s);
+    if (!list.length) { showToast('ไม่มีรายชื่อที่ยังไม่ได้ตรวจ', 'info'); return; }
+    if (!confirm(`บันทึกขาดสอบ ${list.length} คน (ที่ยังไม่มีผลตรวจในชุดข้อสอบ "${appState.examName}") ใช่หรือไม่?`)) return;
+    commitAbsentRecords(list);
+}
+function exportAttendanceCSV() {
+    const st = attendanceStatus();
+    const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+    const rows = ['รหัสนักเรียน,ชื่อ-นามสกุล,ห้อง,สถานะ,ชุดข้อสอบ'];
+    st.rows.forEach(x => rows.push([q(x.s.id), q(x.s.name), q(x.s.room || '-'), q(x.status === 'absent' ? 'ขาดสอบ' : 'ยังไม่ได้ตรวจ'), q(appState.examName)].join(',')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'omr-absent.csv'; a.click();
+}
+
 function renderAuditLog() {
     const body = document.getElementById('audit-log-body');
     if (!body) return;
@@ -4090,6 +4227,7 @@ function renderAnswerSheetCanvas() {
             // A. Read Student ID (5 digits) - threshold follows local paper brightness;
             //    two marks in one column -> '?' (not guessed)
             let readStudentId = '';
+            const idCols = [];
             for (let col = 0; col < coords.studentIdBubbles.length; col++) {
                 const colB = coords.studentIdBubbles[col];
                 const paper = estimatePaperLevel(rectGray, SHEET_W, SHEET_H, colB[0].x - 14, colB[0].y - 12, colB[9].x + 14, colB[9].y + 12);
@@ -4100,6 +4238,7 @@ function renderAnswerSheetCanvas() {
                 for (let i = 0; i < 10; i++) if (i !== top && ds[i] > second) second = ds[i];
                 const clear = ds[top] > markMin && !(second > markMin && second > ds[top] * 0.6);
                 readStudentId += clear ? String(top) : '?';
+                idCols.push({ top, clear, ds, second, ambiguous: second > markMin });
             }
             { const _f = idFormat(); if (_f && _f.prefix && coords.studentIdBubbles.length) readStudentId = _f.prefix + readStudentId; }
 
@@ -4211,6 +4350,24 @@ function renderAnswerSheetCanvas() {
                 oCtx.strokeRect(m.x - m.size / 2 - 4, m.y - m.size / 2 - 4, m.size + 8, m.size + 8);
             });
 
+            // วงรอบตัวเลขรหัสที่อ่านได้ (เขียว) / คอลัมน์ที่อ่านไม่ชัด (แดงประ) และวง "ขาดสอบ" ถ้าถูกฝน
+            idCols.forEach((ic, col) => {
+                const colB = coords.studentIdBubbles[col];
+                if (ic.clear) {
+                    const b = colB[ic.top];
+                    oCtx.strokeStyle = '#10b981'; oCtx.lineWidth = 3;
+                    oCtx.beginPath(); oCtx.arc(b.x, b.y, b.r + 3.5, 0, Math.PI * 2); oCtx.stroke();
+                } else {
+                    oCtx.strokeStyle = '#ef4444'; oCtx.lineWidth = 2; oCtx.setLineDash([4, 3]);
+                    oCtx.strokeRect(colB[0].x - 11, colB[0].y - 10, 22, colB[9].y - colB[0].y + 20);
+                    oCtx.setLineDash([]);
+                }
+            });
+            if (absent && sheetLayout.absent) {
+                oCtx.strokeStyle = '#ef4444'; oCtx.lineWidth = 3;
+                oCtx.beginPath(); oCtx.arc(sheetLayout.absent.x, sheetLayout.absent.y, sheetLayout.absent.r + 4, 0, Math.PI * 2); oCtx.stroke();
+            }
+
             // Draw Question Grading Overlays
             questionResults.forEach(res => {
                 const bubbles = coords.questionBubbles[res.q];
@@ -4252,6 +4409,7 @@ function renderAnswerSheetCanvas() {
             // Show Result Canvas & Update Right Panel
             document.getElementById('scanner-placeholder').classList.add('hidden');
             outCanvas.classList.remove('hidden');
+            renderIdScanViz(rectCanvas, coords, idCols, readStudentId);
 
             const statusBadge = document.getElementById('scan-status-badge');
             if (detectedCorners && alignmentOk) {
@@ -4316,6 +4474,47 @@ function renderAnswerSheetCanvas() {
 
             document.getElementById('btn-save-scan').disabled = false;
             { const nb = document.getElementById('next-scan-bar'); if (nb) nb.classList.add('hidden'); }
+        }
+
+        // ภาพซูมตารางรหัสนักเรียนจากกระดาษที่ดัดแล้ว พร้อมวงที่ระบบอ่านได้ และตัวเลขที่อ่านต่อคอลัมน์
+        function renderIdScanViz(src, coords, idCols, readId) {
+            const wrap = document.getElementById('id-scan-viz-wrap');
+            if (!wrap) return;
+            const cols = coords.studentIdBubbles;
+            if (!cols.length || !idCols.length) { wrap.classList.add('hidden'); return; }
+            const x0 = Math.max(0, cols[0][0].x - 22), x1 = Math.min(SHEET_W, cols[cols.length - 1][0].x + 22);
+            const y0 = Math.max(0, cols[0][0].y - 14), y1 = Math.min(SHEET_H, cols[0][9].y + 14);
+            const s = Math.min(2.6, 300 / (x1 - x0));
+            const cv = document.getElementById('id-scan-viz');
+            cv.width = Math.round((x1 - x0) * s); cv.height = Math.round((y1 - y0) * s);
+            const g = cv.getContext('2d');
+            g.drawImage(src, x0, y0, x1 - x0, y1 - y0, 0, 0, cv.width, cv.height);
+            idCols.forEach((ic, col) => {
+                const colB = cols[col];
+                if (ic.clear) {
+                    const b = colB[ic.top];
+                    g.strokeStyle = '#10b981'; g.lineWidth = 3;
+                    g.beginPath(); g.arc((b.x - x0) * s, (b.y - y0) * s, (b.r + 3) * s, 0, Math.PI * 2); g.stroke();
+                } else {
+                    g.strokeStyle = '#ef4444'; g.lineWidth = 2; g.setLineDash([5, 3]);
+                    g.strokeRect((colB[0].x - 11 - x0) * s, (colB[0].y - 10 - y0) * s, 22 * s, (colB[9].y - colB[0].y + 20) * s);
+                    g.setLineDash([]);
+                    // ถ้ามีสองวงเข้มพอ ๆ กัน ทำเครื่องหมายทั้งคู่
+                    if (ic.ambiguous) {
+                        const order = ic.ds.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 2);
+                        order.forEach(([v, i]) => { const b = colB[i]; g.beginPath(); g.arc((b.x - x0) * s, (b.y - y0) * s, (b.r + 3) * s, 0, Math.PI * 2); g.stroke(); });
+                    }
+                }
+            });
+            const f = idFormat();
+            const pre = f && f.prefix && readId.startsWith(f.prefix) ? f.prefix : '';
+            const digits = readId.slice(pre.length).split('');
+            document.getElementById('id-scan-viz-text').innerHTML =
+                (pre ? `<span class="text-slate-500 mr-1">${escHtml(pre)}</span>` : '') +
+                digits.map(d => d === '?'
+                    ? '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">?</span>'
+                    : `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">${escHtml(d)}</span>`).join('');
+            wrap.classList.remove('hidden');
         }
 
         function updateScannedStudentMatch(studentId) {
@@ -4856,6 +5055,7 @@ function renderResultsTable() {
             if (filteredResults.length === 0) {
                 tbody.innerHTML = '';
                 emptyState.classList.remove('hidden');
+                refreshAttendanceUi();
                 return;
             }
 
@@ -4900,6 +5100,11 @@ function renderResultsTable() {
             });
 
             lucide.createIcons();
+            refreshAttendanceUi();
+        }
+
+        function refreshAttendanceUi() {
+            try { updateAttendanceBadge(); if (!document.getElementById('attendance-box').classList.contains('hidden')) renderAttendance(); } catch (e) {}
         }
 
         function exportResultsCSV() {
