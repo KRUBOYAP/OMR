@@ -3583,9 +3583,13 @@ function clearIdRegion() {
                 ctx.font = `bold ${fs}px Prompt, sans-serif`;
                 const widthOf = () => lab.reduce((a2, s) => a2 + ctx.measureText(s).width + 16 + 5, 0);
                 while (fs > 7 && widthOf() > SHEET_W - 150) { fs -= 0.5; ctx.font = `bold ${fs}px Prompt, sans-serif`; }
-                let sx = 65;
-                lab.forEach((s) => {
-                    const w = Math.min(ctx.measureText(s).width + 16, SHEET_W - 65 - sx);
+                let sx = (sheetLayout.columnX[0] || 110) - 35;   // เริ่มตรงขอบซ้ายของแถบ "ข้อ A B C D"
+                lab.forEach((s, i) => {
+                    // วางป้ายให้ตรงกับแถบ "ข้อ" ของคอลัมน์ที่ข้อแรกของส่วนนั้นอยู่ (ถ้าไม่ทับป้ายก่อนหน้า)
+                    const cIdx = Math.floor((Number(subs[i].start) - 1) / sheetLayout.questionsPerColumn);
+                    const colLeft = sheetLayout.columnX[cIdx] !== undefined ? sheetLayout.columnX[cIdx] - 35 : sx;
+                    sx = Math.max(sx, colLeft);
+                    const w = Math.min(ctx.measureText(s).width + 16, SHEET_W - 40 - sx);
                     if (w < 40) return;
                     card(sx, 315, w, 17, 4, TINT, LINE, 1);
                     tx(s, sx + 8, 326.8, `bold ${fs}px Prompt, sans-serif`, 'left', w - 12, INK);
