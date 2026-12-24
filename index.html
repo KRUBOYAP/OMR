@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ระบบตรวจข้อสอบ OMR แยกวิชา - Smart OMR Grader</title>
+    <link rel="icon" type="image/x-icon" href="https://lh3.googleusercontent.com/d/1FXtb808QL77az0t8hOsrnqjQQKrJKRvD">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Prompt & Inter -->
@@ -69,6 +70,8 @@
                 border: none !important;
                 background: white !important;
             }
+            #printable-sheet-container { transform: none !important; width: 210mm !important; height: 297mm !important; }
+            #sheet-zoom-box { width: auto !important; height: auto !important; }
             .no-print {
                 display: none !important;
             }
@@ -227,6 +230,7 @@
                                     class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
                                     <option value="ABCD">A, B, C, D</option>
                                     <option value="กขคง">ก, ข, ค, ง</option>
+                                    <option value="1234">1, 2, 3, 4</option>
                                 </select>
                             </div>
                             <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 flex flex-col justify-center">
@@ -511,6 +515,74 @@
                 <p class="text-[11px] text-slate-400">กระดาษที่พิมพ์ด้วยรูปแบบเก่าจะอ่านด้วยรูปแบบใหม่ไม่ได้ ควรพิมพ์ใหม่ทุกครั้งที่เปลี่ยนรูปแบบ · แก้ไฟล์ที่ดาวน์โหลดแล้วอัปโหลดกลับได้ (ใส่เฉพาะค่าที่ต้องการเปลี่ยนก็ได้)</p>
             </div>
 
+            <!-- หัวกระดาษและพื้นหลัง -->
+            <div id="sheet-style-card" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm no-print space-y-3">
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-800">หัวกระดาษและพื้นหลัง</h2>
+                    <button onclick="resetSheetStyle()" class="text-xs text-slate-500 hover:text-rose-600 underline">คืนค่าเริ่มต้น</button>
+                </div>
+                <div class="grid sm:grid-cols-3 gap-3">
+                    <label class="text-xs text-slate-600">บรรทัดบน (เช่น ชื่อโครงการ)
+                        <input id="ss-project" maxlength="60" oninput="onSheetStyleChange()" placeholder="โครงการ PRE-KBS 2570" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                    <label class="text-xs text-slate-600">ชื่อกระดาษ
+                        <input id="ss-title" maxlength="40" oninput="onSheetStyleChange()" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                    <label class="text-xs text-slate-600">บรรทัดล่าง (เช่น ชื่อโรงเรียน)
+                        <input id="ss-subtitle" maxlength="70" oninput="onSheetStyleChange()" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                </div>
+                <div class="grid sm:grid-cols-3 gap-3">
+                    <label class="text-xs text-slate-600">ข้อความเพิ่มเติมใต้ชื่อ (เช่น ปีการศึกษา / วันที่สอบ)
+                        <input id="ss-extra" maxlength="90" oninput="onSheetStyleChange()" placeholder="สอบกลางภาค ปีการศึกษา 2569" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                    <label class="text-xs text-slate-600">ข้อความแถบล่างสุดของกระดาษ
+                        <input id="ss-footer" maxlength="90" oninput="onSheetStyleChange()" placeholder="เครื่องจะตรวจข้อมูลตามที่ท่านระบาย · กระดาษคำตอบ หน้า 1" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                    <div class="grid grid-cols-2 gap-3 items-end">
+                        <label class="text-xs text-slate-600">ขนาดชื่อกระดาษ <span id="ss-tsize-val" class="font-mono"></span>
+                            <input id="ss-tsize" type="range" min="14" max="40" step="1" oninput="onSheetStyleChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                        <label class="text-xs text-slate-600">จัดตำแหน่งข้อความ
+                            <select id="ss-align" onchange="onSheetStyleChange()" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-2 py-2">
+                                <option value="auto">อัตโนมัติ</option><option value="left">ชิดซ้าย</option><option value="center">กึ่งกลาง</option><option value="right">ชิดขวา</option>
+                            </select></label>
+                    </div>
+                </div>
+                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                    <input id="ss-overtext" type="checkbox" onchange="onSheetStyleChange()" class="rounded border-slate-300 text-indigo-600">
+                    แสดงข้อความหัวกระดาษ (ชื่อโครงการ/ชื่อกระดาษ/ข้อความด้านบน) ทับภาพแบนเนอร์บนที่อัปโหลด
+                </label>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600">
+                    <span class="flex items-center gap-1.5">โลโก้
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('logo', this)"></label>
+                        <button onclick="removeSheetArt('logo')" id="ss-rm-logo" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                    <span class="flex items-center gap-1.5">ภาพหัวกระดาษ (ใช้แทนข้อความ)
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('banner', this)"></label>
+                        <button onclick="removeSheetArt('banner')" id="ss-rm-banner" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 items-end">
+                    <label class="text-xs text-slate-600 col-span-2 sm:col-span-1">พื้นหลัง
+                        <select id="ss-bg" onchange="onSheetStyleChange()" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2">
+                            <option value="none">ขาวเรียบ</option><option value="banner">แบนเนอร์หัว-ท้าย (แบบในรูปตัวอย่าง)</option><option value="preset">ลายมุมโค้ง+หกเหลี่ยมจาง ๆ</option><option value="image">รูปภาพเต็มหน้า (จาง)</option>
+                        </select></label>
+                    <label class="text-xs text-slate-600">ความเข้มลาย/รูป <span id="ss-opacity-val" class="font-mono"></span>
+                        <input id="ss-opacity" type="range" min="5" max="60" step="5" oninput="onSheetStyleChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                    <label class="text-xs text-slate-600">สีพื้นกระดาษ
+                        <input id="ss-tint" type="color" oninput="onSheetStyleChange()" class="mt-1 block w-full h-9 border border-slate-300 rounded-xl p-1"></label>
+                    <label class="text-xs text-slate-600">สีหลัก (หัว/ท้าย)
+                        <input id="ss-c1" type="color" oninput="onSheetStyleChange()" class="mt-1 block w-full h-9 border border-slate-300 rounded-xl p-1"></label>
+                    <label class="text-xs text-slate-600">สีเสริม
+                        <input id="ss-c2" type="color" oninput="onSheetStyleChange()" class="mt-1 block w-full h-9 border border-slate-300 rounded-xl p-1"></label>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600">
+                    <span class="flex items-center gap-1.5">ภาพแบนเนอร์บน (เต็มความกว้าง)
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('top', this)"></label>
+                        <button onclick="removeSheetArt('top')" id="ss-rm-top" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                    <span class="flex items-center gap-1.5">ภาพแบนเนอร์ล่าง
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('bottom', this)"></label>
+                        <button onclick="removeSheetArt('bottom')" id="ss-rm-bottom" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                    <span class="flex items-center gap-1.5">ภาพพื้นหลังเต็มหน้า
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('bg', this)"></label>
+                        <button onclick="removeSheetArt('bg')" id="ss-rm-bg" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                </div>
+                <p id="ss-note" class="text-[11px] text-slate-400">รูปที่อัปโหลดเก็บในเครื่องนี้เท่านั้น (ไม่ซิงก์ขึ้น Google Sheets) ส่วนข้อความหัวกระดาษซิงก์ตามปกติ · ภาพแบนเนอร์จะถูกทำให้จางตามแถบความเข้ม (ถ้าอัปโหลดแบนเนอร์บน จะไม่วาดข้อความหัวกระดาษทับ) · ควรสแกนทดสอบ 1 แผ่นก่อนพิมพ์ทั้งชุด</p>
+            </div>
+
             <!-- รูปแบบรหัสนักเรียนบนกระดาษมาตรฐาน -->
             <div id="id-format-card" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm no-print space-y-2.5">
                 <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -558,11 +630,26 @@
                 </div>
             </div>
 
+            <!-- Zoom bar -->
+            <div class="no-print flex flex-wrap items-center gap-2 text-xs text-slate-600 bg-white rounded-2xl border border-slate-200 px-4 py-2.5 shadow-sm">
+                <i data-lucide="zoom-in" class="w-4 h-4 text-indigo-600"></i>
+                <span class="font-semibold text-slate-700">ย่อ/ขยายพรีวิว</span>
+                <button onclick="sheetZoomStep(-10)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-base font-bold leading-none" title="ย่อ">−</button>
+                <input id="sheet-zoom" type="range" min="30" max="200" step="5" value="100" oninput="setSheetZoom(this.value)" class="w-32 sm:w-48 accent-indigo-600">
+                <button onclick="sheetZoomStep(10)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-base font-bold leading-none" title="ขยาย">+</button>
+                <span id="sheet-zoom-val" class="font-mono w-11 text-center text-slate-800">100%</span>
+                <button onclick="fitSheetZoom()" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium">พอดีความกว้าง</button>
+                <button onclick="setSheetZoom(100)" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium">100%</button>
+                <span class="text-slate-400">กด Ctrl + เลื่อนล้อเมาส์เพื่อย่อ/ขยาย · การพิมพ์ยังเป็น A4 เต็มหน้าเสมอ</span>
+            </div>
+
             <!-- Sheet Preview Wrapper -->
-            <div class="flex justify-center bg-slate-200/70 p-4 sm:p-8 rounded-2xl border border-slate-300 overflow-x-auto">
+            <div id="sheet-zoom-viewport" class="bg-slate-200/70 p-3 sm:p-6 rounded-2xl border border-slate-300 overflow-auto" style="max-height: 85vh;">
                 <!-- Printable Canvas Container (A4 Aspect Ratio 1:1.414) -->
-                <div id="printable-sheet-container" class="bg-white shadow-xl border border-slate-300 relative" style="width: 794px; height: 1123px; flex-shrink: 0;">
-                    <canvas id="answer-sheet-canvas" width="794" height="1123" class="w-full h-full block"></canvas>
+                <div id="sheet-zoom-box" style="width: 794px; height: 1123px; margin: 0 auto;">
+                    <div id="printable-sheet-container" class="bg-white shadow-xl border border-slate-300 relative" style="width: 794px; height: 1123px; transform-origin: top left;">
+                        <canvas id="answer-sheet-canvas" width="794" height="1123" class="w-full h-full block" style="width:100%;height:100%;display:block;"></canvas>
+                    </div>
                 </div>
             </div>
         </section>
@@ -719,6 +806,14 @@
                             </div>
                         </div>
 
+                        <div id="scan-absent-bar" class="hidden rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
+                            <div class="flex items-center gap-2 text-sm font-semibold text-amber-900"><i data-lucide="user-x" class="w-4 h-4"></i> กรรมการฝน "ขาดสอบ" บนกระดาษนี้</div>
+                            <p class="text-xs text-amber-800">บันทึกเป็นขาดสอบ (ไม่นับคะแนน) หรือถ้าฝนผิด ให้ตรวจตามปกติ</p>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <button onclick="saveAsAbsent()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold py-2.5 rounded-xl">บันทึกขาดสอบ</button>
+                                <button onclick="dismissAbsent()" class="flex-1 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-sm font-medium py-2.5 rounded-xl">ไม่ใช่ขาดสอบ ตรวจตามปกติ</button>
+                            </div>
+                        </div>
                         <button onclick="saveCurrentScanResult()" id="btn-save-scan" disabled
                             class="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm py-3.5 rounded-xl transition-all shadow-sm">
                             <i data-lucide="check-circle-2" class="w-4 h-4"></i>
@@ -771,7 +866,7 @@
                         <button onclick="refreshResultsNow(true)" id="btn-refresh-results" class="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
                             <i data-lucide="refresh-cw" class="w-4 h-4"></i> <span id="btn-refresh-results-label">รีเฟรช</span>
                         </button>
-                        <button onclick="toggleAttendance()" class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                        <button id="attendance-btn" onclick="toggleAttendance()" class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
                             <i data-lucide="user-x" class="w-4 h-4"></i> เช็คขาดสอบ <span id="attendance-badge" class="hidden text-[11px] font-bold bg-amber-600 text-white rounded-full px-1.5 py-0.5"></span>
                         </button>
                         <button onclick="toggleAuditLog()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
@@ -886,7 +981,7 @@
 
         let appState = {
             examName: 'สอบกลางภาค 1/2569',
-            choiceType: 'ABCD', // 'ABCD' or 'กขคง'
+            choiceType: 'ABCD', // 'ABCD' | 'กขคง' | '1234'
             subjects: [
                 { id: 'sub_1', name: 'วิทยาศาสตร์', start: 1, end: 10, pointsPerQ: 1.5 },
                 { id: 'sub_2', name: 'คณิตศาสตร์', start: 11, end: 20, pointsPerQ: 2 },
@@ -1206,7 +1301,8 @@ function cloudConfigPayload() {
         sets: appState.sets,
         resultSet: appState.resultSet,
         deletedSets: appState.deletedSets || [],
-        logs: (appState.logs || []).slice()
+        logs: (appState.logs || []).slice(),
+        sheetStyle: appState.sheetStyle || null
     };
     // เซลล์ใน Google Sheets เก็บได้ไม่เกิน 50,000 ตัวอักษร: ตัด log เก่าที่ฝั่งชีตถ้าใหญ่เกิน (ในเครื่องยังเก็บครบ)
     let n = JSON.stringify(obj).length;
@@ -1221,6 +1317,7 @@ function cloudConfigPayload() {
 // รวมชุดข้อสอบของชีตกับของเครื่องนี้: ชุดที่แก้ล่าสุดชนะ ชุดที่ลบแล้วไม่กลับมา
 function mergeCloudSets(cfg) {
     if (cfg) mergeLogs(cfg.logs);
+    if (cfg && cfg.sheetStyle && !appState.sheetStyle) appState.sheetStyle = cfg.sheetStyle;
     if (!cfg || !Array.isArray(cfg.sets) || !cfg.sets.length) return false;
     const gone = new Set([...(appState.deletedSets || []), ...(cfg.deletedSets || [])]);
     const byId = new Map(cfg.sets.map(x => [x.id, x]));
@@ -1299,6 +1396,9 @@ function updateAttendanceBadge() {
     if (!b) return;
     const st = attendanceStatus(), n = st.abs + st.pending;
     b.textContent = n; b.classList.toggle('hidden', !n);
+    // ปุ่มเช็คขาดสอบแสดงเมื่อมีคนขาดสอบหรือยังไม่ได้ตรวจ (ซ่อนเมื่อครบทุกคน เว้นแต่เปิดแผงอยู่)
+    const btn = document.getElementById('attendance-btn'), box = document.getElementById('attendance-box');
+    if (btn) btn.classList.toggle('hidden', !n && !(box && !box.classList.contains('hidden')));
 }
 function renderAttendance() {
     const body = document.getElementById('att-body');
@@ -1341,19 +1441,45 @@ function makeAbsentRecord(stu) {
         inspector: getInspector(), savedAt: Date.now(), setId: appState.activeSetId
     };
 }
-function commitAbsentRecords(stus) {
+function commitAbsentRecords(stus, opts) {
+    opts = opts || {};
     if (!stus.length) return;
     if (!getInspector()) {
         showToast('กรุณากรอกชื่อผู้ตรวจที่แท็บสแกนก่อน (ใช้บันทึกว่าใครเป็นคนกดขาดสอบ)', 'warning');
         return;
     }
-    const recs = stus.map(makeAbsentRecord);
+    const recs = stus.map(s => { const r = makeAbsentRecord(s); if (opts.fromScan) { r.manualAbsent = false; r.lowConfidence = !!(currentScanData && currentScanData.lowConfidence); } return r; });
     recs.forEach((rec, i) => { rec.id += '_' + i; appState.results.unshift(rec); appState.resultSet[rec.id] = appState.activeSetId; markPending(rec.id); });
     logEvent('บันทึกขาดสอบ', stus.length === 1 ? `${stus[0].id} ${stus[0].name}` : `${stus.length} คน (กดบันทึกจากรายชื่อ)`);
     cloudCall('addResults', { results: recs }).then(r => { if (r) unmarkPending(recs.map(x => x.id)); }).catch(cloudError);
     saveToLocalStorage(false);
     updateHeaderSummaries(); populateResultsRoomFilter(); renderResultsTable(); populateScanQuickPick();
     showToast(`บันทึกขาดสอบ ${stus.length} คนแล้ว`, 'success');
+    if (opts.fromScan) {
+        currentScanData = null;
+        showAbsentBar(false);
+        document.getElementById('btn-save-scan').disabled = true;
+        const nb = document.getElementById('next-scan-bar');
+        if (nb) { nb.classList.remove('hidden'); lucide.createIcons(); setTimeout(() => nb.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 100); }
+    }
+}
+function showAbsentBar(on) {
+    const b = document.getElementById('scan-absent-bar');
+    if (!b) return;
+    b.classList.toggle('hidden', !on);
+    if (on) lucide.createIcons();
+}
+function saveAsAbsent() {
+    if (!currentScanData) return;
+    const id = document.getElementById('scanned-student-id').value.trim() || 'ไม่ระบุ';
+    const stu = findStudentById(id) || { id, name: 'ไม่ระบุชื่อในระบบ', room: '-' };
+    commitAbsentRecords([stu], { fromScan: true });
+}
+function dismissAbsent() {
+    if (!currentScanData) return;
+    currentScanData.absent = false;
+    showAbsentBar(false);
+    showToast('ยกเลิกป้ายขาดสอบของกระดาษนี้แล้ว จะตรวจตามปกติ', 'info');
 }
 function markAbsentById(id) {
     const s = findStudentById(id);
@@ -1400,7 +1526,7 @@ function exportAuditCSV() {
     a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' }));
     a.download = 'omr-log.csv'; a.click();
 }
-document.addEventListener('DOMContentLoaded', () => { const el = document.getElementById('inspector-name'); if (el) el.value = getInspector(); });
+document.addEventListener('DOMContentLoaded', () => { const el = document.getElementById('inspector-name'); if (el) el.value = getInspector(); try { loadSheetArt(); } catch (e) {} });
 
 // รหัสตรวจเฉลย 4 ตัว คำนวณจากเฉลยทุกข้อของชุดที่เปิดอยู่ ใช้เทียบข้ามเครื่องได้
 function keyFingerprint() {
@@ -2403,6 +2529,7 @@ async function handleSheetTemplate(event) {
 
 function renderLayoutInfo() {
     renderIdFormatCard();
+    renderSheetStyleCard();
     const n = document.getElementById('layout-name');
     if (!n) return;
     n.textContent = sheetLayout.name;
@@ -2411,6 +2538,247 @@ function renderLayoutInfo() {
 }
 
 // ถ้ายังไม่เคยตั้งรูปแบบรหัส และรายชื่อส่วนใหญ่ (>=80%) เป็นรูปแบบเดียวกัน: ตั้งให้อัตโนมัติ เพื่อให้ฝนรหัสบนกระดาษได้ตรงกับรหัสจริง
+// ---------- หัวกระดาษและพื้นหลังของกระดาษมาตรฐาน ----------
+const SHEET_ART_KEY = 'smart_omr_sheet_art_v1';
+const SHEET_ART = { logo: null, banner: null, bg: null, top: null, bottom: null };     // Image ที่ถอดรหัสแล้ว (เก็บในเครื่องนี้เท่านั้น)
+let _sheetArtData = { logo: '', banner: '', bg: '', top: '', bottom: '' };          // dataURL ที่เก็บใน localStorage
+const DEFAULT_SHEET_STYLE = { project: '', title: 'กระดาษคำตอบ', subtitle: 'ANSWER SHEET (OMR)', bg: 'none', bgOpacity: 0.25, tint: '#ffffff', c1: '#1e3a8a', c2: '#d4a017', extra: '', footer: '', titleSize: 0, align: 'auto', overText: false };
+function sheetStyle() { return Object.assign({}, DEFAULT_SHEET_STYLE, appState.sheetStyle || {}); }
+
+function loadSheetArt() {
+    try {
+        _sheetArtData = Object.assign({ logo: '', banner: '', bg: '', top: '', bottom: '' }, JSON.parse(localStorage.getItem(SHEET_ART_KEY) || '{}'));
+    } catch (e) { _sheetArtData = { logo: '', banner: '', bg: '', top: '', bottom: '' }; }
+    ['logo', 'banner', 'bg', 'top', 'bottom'].forEach(k => {
+        if (!_sheetArtData[k]) return;
+        const im = new Image();
+        im.onload = () => { SHEET_ART[k] = im; renderSheetStyleCard(); if (typeof renderAnswerSheetCanvas === 'function') renderAnswerSheetCanvas(); };
+        im.src = _sheetArtData[k];
+    });
+}
+function persistSheetArt() {
+    try { localStorage.setItem(SHEET_ART_KEY, JSON.stringify(_sheetArtData)); return true; }
+    catch (e) { showToast('พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็ม ใช้รูปที่เล็กลง', 'error'); return false; }
+}
+async function uploadSheetArt(kind, input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    try {
+        const url = URL.createObjectURL(file);
+        const img = new Image(); img.src = url;
+        if (img.decode) await img.decode(); else await new Promise((ok, no) => { img.onload = ok; img.onerror = no; });
+        const maxDim = kind === 'logo' ? 220 : ((kind === 'banner' || kind === 'top' || kind === 'bottom') ? 1400 : 1100);
+        const k = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const g = c.getContext('2d');
+        if (kind !== 'logo') { g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); }
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        let data = kind === 'logo' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.82);
+        if (data.length > 700000 && kind !== 'logo') data = c.toDataURL('image/jpeg', 0.6);
+        if (data.length > 900000) { showToast('รูปใหญ่เกินไป ใช้รูปที่เล็กลง', 'error'); return; }
+        const prev = _sheetArtData[kind];
+        _sheetArtData[kind] = data;
+        if (!persistSheetArt()) { _sheetArtData[kind] = prev; return; }
+        const im = new Image();
+        im.onload = () => { SHEET_ART[kind] = im; if (kind === 'bg' && sheetStyle().bg !== 'image') { appState.sheetStyle = Object.assign({}, appState.sheetStyle, { bg: 'image' }); saveToLocalStorage(false); }
+            if ((kind === 'top' || kind === 'bottom') && sheetStyle().bg !== 'banner') { appState.sheetStyle = Object.assign({}, appState.sheetStyle, { bg: 'banner' }); saveToLocalStorage(false); } renderSheetStyleCard(); renderAnswerSheetCanvas(); };
+        im.src = data;
+    } catch (e) { console.error(e); showToast('เปิดรูปนี้ไม่ได้ ลองไฟล์ JPG หรือ PNG', 'error'); }
+}
+function removeSheetArt(kind) {
+    _sheetArtData[kind] = ''; SHEET_ART[kind] = null;
+    persistSheetArt();
+    renderSheetStyleCard(); renderAnswerSheetCanvas();
+}
+function onSheetStyleChange() {
+    const v = id => document.getElementById(id);
+    appState.sheetStyle = {
+        project: v('ss-project').value, title: v('ss-title').value, subtitle: v('ss-subtitle').value,
+        bg: v('ss-bg').value, bgOpacity: Number(v('ss-opacity').value) / 100, tint: v('ss-tint').value, c1: v('ss-c1').value, c2: v('ss-c2').value,
+        extra: v('ss-extra').value, footer: v('ss-footer').value, titleSize: Number(v('ss-tsize').value) || 0, align: v('ss-align').value, overText: v('ss-overtext').checked
+    };
+    saveToLocalStorage(false);
+    renderSheetStyleCard(true);
+    renderAnswerSheetCanvas();
+}
+function resetSheetStyle() {
+    if (!confirm('คืนค่าหัวกระดาษและพื้นหลังเป็นค่าเริ่มต้น (รูปที่อัปโหลดจะถูกลบด้วย) ใช่หรือไม่?')) return;
+    appState.sheetStyle = null;
+    _sheetArtData = { logo: '', banner: '', bg: '', top: '', bottom: '' }; SHEET_ART.logo = SHEET_ART.banner = SHEET_ART.bg = SHEET_ART.top = SHEET_ART.bottom = null;
+    persistSheetArt(); saveToLocalStorage(false);
+    renderSheetStyleCard(); renderAnswerSheetCanvas();
+}
+function renderSheetStyleCard(fromInput) {
+    const v = id => document.getElementById(id);
+    if (!v('ss-title')) return;
+    const st = sheetStyle();
+    if (!fromInput) {
+        v('ss-project').value = st.project; v('ss-title').value = st.title; v('ss-subtitle').value = st.subtitle;
+        v('ss-bg').value = st.bg; v('ss-opacity').value = Math.round(st.bgOpacity * 100); v('ss-tint').value = st.tint; v('ss-c1').value = st.c1; v('ss-c2').value = st.c2;
+        v('ss-extra').value = st.extra; v('ss-footer').value = st.footer; v('ss-align').value = st.align; v('ss-overtext').checked = !!st.overText;
+        v('ss-tsize').value = st.titleSize || (st.bg === 'banner' ? 29 : 26);
+    }
+    v('ss-opacity-val').textContent = Math.round(Number(v('ss-opacity').value)) + '%';
+    v('ss-tsize-val').textContent = v('ss-tsize').value + 'px';
+    ['logo', 'banner', 'bg', 'top', 'bottom'].forEach(k => v('ss-rm-' + k).classList.toggle('hidden', !SHEET_ART[k]));
+    const heavy = st.bg !== 'none' && st.bgOpacity > 0.35;
+    const note = v('ss-note');
+    note.className = 'text-[11px] ' + (heavy ? 'text-amber-700 font-medium' : 'text-slate-400');
+    note.textContent = heavy ? 'ความเข้มพื้นหลังสูง อาจทำให้อ่านวงกลมผิดพลาด แนะนำไม่เกิน 35% และสแกนทดสอบก่อนพิมพ์จริง'
+        : 'รูปที่อัปโหลดเก็บในเครื่องนี้เท่านั้น (ไม่ซิงก์ขึ้น Google Sheets) ส่วนข้อความหัวกระดาษซิงก์ตามปกติ · ภาพแบนเนอร์จะถูกทำให้จางตามแถบความเข้ม (ถ้าอัปโหลดแบนเนอร์บน จะไม่วาดข้อความหัวกระดาษทับ) · ควรสแกนทดสอบ 1 แผ่นก่อนพิมพ์ทั้งชุด';
+}
+
+
+
+// ---------- ย่อ/ขยายพรีวิวกระดาษคำตอบ ----------
+const SHEET_ZOOM_KEY = 'smart_omr_sheet_zoom';
+let _sheetZoom = null;      // null = พอดีความกว้าง
+let _zoomRenderTimer = null;
+try { const z = Number(localStorage.getItem(SHEET_ZOOM_KEY)); if (z >= 30 && z <= 200) _sheetZoom = z; } catch (e) {}
+function fitZoomValue() {
+    const vp = document.getElementById('sheet-zoom-viewport');
+    const w = vp ? vp.clientWidth - (window.innerWidth >= 640 ? 48 : 24) : 0;
+    if (w <= 0) return 100;
+    return Math.max(30, Math.min(200, Math.floor(w / SHEET_W * 100)));
+}
+function effectiveSheetZoom() { return _sheetZoom || fitZoomValue(); }
+function applySheetZoom() {
+    const box = document.getElementById('sheet-zoom-box'), cont = document.getElementById('printable-sheet-container');
+    if (!box || !cont) return;
+    const zp = effectiveSheetZoom(), z = zp / 100;
+    box.style.width = Math.round(SHEET_W * z) + 'px'; box.style.height = Math.round(SHEET_H * z) + 'px';
+    cont.style.transform = `scale(${z})`;
+    const s = document.getElementById('sheet-zoom'), l = document.getElementById('sheet-zoom-val');
+    if (s) s.value = zp;
+    if (l) l.textContent = zp + '%' + (_sheetZoom ? '' : ' (พอดี)');
+    clearTimeout(_zoomRenderTimer);
+    _zoomRenderTimer = setTimeout(() => { if (typeof renderAnswerSheetCanvas === 'function') renderAnswerSheetCanvas(); }, 120);
+}
+function setSheetZoom(v) {
+    _sheetZoom = Math.max(30, Math.min(200, Math.round(Number(v) || 100)));
+    try { localStorage.setItem(SHEET_ZOOM_KEY, String(_sheetZoom)); } catch (e) {}
+    applySheetZoom();
+}
+function sheetZoomStep(d) { setSheetZoom(effectiveSheetZoom() + d); }
+function fitSheetZoom() {
+    _sheetZoom = null;
+    try { localStorage.removeItem(SHEET_ZOOM_KEY); } catch (e) {}
+    applySheetZoom();
+}
+window.addEventListener('resize', () => { if (!_sheetZoom) applySheetZoom(); });
+document.addEventListener('DOMContentLoaded', () => {
+    const vp = document.getElementById('sheet-zoom-viewport');
+    if (vp) vp.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); sheetZoomStep(e.deltaY < 0 ? 5 : -5); } }, { passive: false });
+});
+
+// ---------- แบนเนอร์หัว-ท้ายกระดาษ (แบบในรูปตัวอย่าง: ริบบิ้นน้ำเงิน-ทอง + หกเหลี่ยม) ----------
+const BANNER_TOP_H = 118, BANNER_BOT_Y = 1030;
+function hexA(hex, a) {
+    let h = String(hex || '#000000').replace('#', '');
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    const n = parseInt(h, 16) || 0;
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function drawCoverImage(ctx, im, x, y, w, h, anchor) {
+    const k = Math.max(w / im.width, h / im.height), dw = im.width * k, dh = im.height * k;
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.drawImage(im, x + (w - dw) / 2, anchor === 'bottom' ? y + h - dh : y, dw, dh);
+    ctx.restore();
+}
+function drawBannerBackground(ctx, st) {
+    const W = SHEET_W, H = SHEET_H, C1 = st.c1 || '#1e3a8a', C2 = st.c2 || '#d4a017';
+    // ภาพที่อัปโหลดถูกทำให้จางลงด้วยม่านขาว (ตามแถบ "ความเข้มลาย/รูป") เพื่อให้สแกนจุดมาร์กและวงกลมได้
+    const veil = Math.min(0.8, Math.max(0.15, 1 - Math.min(0.9, (st.bgOpacity || 0.25) * 2.4)));
+    // ริบบิ้นโค้ง 2 ชั้น (ไม่ลงต่ำกว่า y=24 เพื่อไม่ชนจุดมาร์ก)
+    const ribbon = () => {
+        ctx.fillStyle = C1; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, 12);
+        ctx.bezierCurveTo(W * 0.75, 26, W * 0.3, -2, 0, 16); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = C2; ctx.beginPath(); ctx.moveTo(0, 16); ctx.bezierCurveTo(W * 0.3, -2, W * 0.75, 26, W, 12);
+        ctx.lineTo(W, 18); ctx.bezierCurveTo(W * 0.75, 32, W * 0.3, 4, 0, 23); ctx.closePath(); ctx.fill();
+    };
+    const hexes = (cx, cy, rows, cols, r, alpha) => {
+        ctx.save(); ctx.strokeStyle = hexA(C1, alpha); ctx.lineWidth = 1;
+        for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+            const x = cx + j * r * 1.75 + (i % 2) * r * 0.87, y = cy + i * r * 1.5;
+            ctx.beginPath();
+            for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k + Math.PI / 6; const px = x + r * Math.cos(a), py = y + r * Math.sin(a); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+            ctx.closePath(); ctx.stroke();
+        }
+        ctx.restore();
+    };
+    // ----- บน -----
+    if (SHEET_ART.top) {
+        drawCoverImage(ctx, SHEET_ART.top, 0, 0, W, BANNER_TOP_H, 'top');
+        ctx.fillStyle = `rgba(255,255,255,${veil})`; ctx.fillRect(0, 0, W, BANNER_TOP_H);
+        const g = ctx.createLinearGradient(0, BANNER_TOP_H - 16, 0, BANNER_TOP_H);
+        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, st.tint || '#ffffff');
+        ctx.fillStyle = g; ctx.fillRect(0, BANNER_TOP_H - 16, W, 16);
+    } else {
+        const g = ctx.createLinearGradient(0, 0, 0, BANNER_TOP_H);
+        g.addColorStop(0, hexA(C1, 0.09)); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, BANNER_TOP_H);
+        hexes(340, 44, 4, 5, 15, 0.16);
+        ribbon();
+        ctx.fillStyle = C2; ctx.fillRect(65, BANNER_TOP_H - 3, W - 130, 2);
+        ctx.fillStyle = C1; ctx.fillRect(65, BANNER_TOP_H - 0.5, W - 130, 1);
+    }
+    // ----- ล่าง -----
+    const BH = H - BANNER_BOT_Y;
+    if (SHEET_ART.bottom) {
+        drawCoverImage(ctx, SHEET_ART.bottom, 0, BANNER_BOT_Y, W, BH, 'bottom');
+        ctx.fillStyle = `rgba(255,255,255,${veil})`; ctx.fillRect(0, BANNER_BOT_Y, W, BH);
+        const g = ctx.createLinearGradient(0, BANNER_BOT_Y, 0, BANNER_BOT_Y + 16);
+        g.addColorStop(0, st.tint || '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(0, BANNER_BOT_Y, W, 16);
+    } else {
+        const g = ctx.createLinearGradient(0, H - 70, 0, H);
+        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, hexA(C1, 0.09));
+        ctx.fillStyle = g; ctx.fillRect(0, H - 70, W, 70);
+        hexes(36, H - 118, 3, 3, 15, 0.16);
+        ctx.save(); ctx.translate(0, H); ctx.scale(1, -1); ribbon(); ctx.restore();
+    }
+}
+
+// ลายตกแต่งในตัว โทนน้ำเงิน-ทอง (มุมโค้ง + หกเหลี่ยม) วาดจาง ๆ หลังเนื้อหา
+function drawPresetBackground(ctx, alpha, c1, c2) {
+    const W = SHEET_W, H = SHEET_H, NAVY = c1 || '#1e3a8a', GOLD = c2 || '#d4a017';
+    const corner = (tx, ty, sx, sy, sc) => {
+        ctx.save(); ctx.translate(tx, ty); ctx.scale(sx * sc, sy * sc);
+        ctx.fillStyle = GOLD; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(330, 0); ctx.bezierCurveTo(240, 44, 120, 92, 0, 70); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = NAVY; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(250, 0); ctx.bezierCurveTo(160, 36, 76, 64, 0, 42); ctx.closePath(); ctx.fill();
+        ctx.restore();
+    };
+    const hexes = (cx, cy, rows, cols, r) => {
+        ctx.strokeStyle = NAVY; ctx.lineWidth = 1.2;
+        for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+            const x = cx + j * r * 1.75 + (i % 2) * r * 0.87, y = cy + i * r * 1.5;
+            ctx.beginPath();
+            for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k + Math.PI / 6; const px = x + r * Math.cos(a), py = y + r * Math.sin(a); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+            ctx.closePath(); ctx.stroke();
+        }
+    };
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    corner(0, 0, 1, 1, 1); corner(W, 0, -1, 1, 0.8); corner(0, H, 1, -1, 0.8); corner(W, H, -1, -1, 1);
+    hexes(W - 215, 96, 3, 4, 17); hexes(40, H - 150, 3, 4, 17);
+    ctx.restore();
+}
+function drawSheetBackground(ctx, st) {
+    ctx.fillStyle = st.tint || '#ffffff';
+    ctx.fillRect(0, 0, SHEET_W, SHEET_H);
+    if (st.bg === 'banner') drawBannerBackground(ctx, st);
+    else if (st.bg === 'preset') drawPresetBackground(ctx, Math.min(0.6, st.bgOpacity), st.c1, st.c2);
+    else if (st.bg === 'image' && SHEET_ART.bg) {
+        const im = SHEET_ART.bg, k = Math.max(SHEET_W / im.width, SHEET_H / im.height);
+        ctx.save(); ctx.globalAlpha = Math.min(0.6, st.bgOpacity);
+        ctx.drawImage(im, (SHEET_W - im.width * k) / 2, (SHEET_H - im.height * k) / 2, im.width * k, im.height * k);
+        ctx.restore();
+    }
+}
+
 let _autoIdTried = false;
 function autoApplyIdFormat() {
     const L = sheetLayout.studentId;
@@ -2785,7 +3153,9 @@ function clearIdRegion() {
         }
 
         function getChoiceLabels() {
-            const all = appState.choiceType === 'กขคง' ? ['ก', 'ข', 'ค', 'ง', 'จ'] : ['A', 'B', 'C', 'D', 'E'];
+            const all = appState.choiceType === 'กขคง' ? ['ก', 'ข', 'ค', 'ง', 'จ']
+                : appState.choiceType === '1234' ? ['1', '2', '3', '4', '5']
+                : ['A', 'B', 'C', 'D', 'E'];
             if (typeof sheetLayout !== 'undefined' && sheetLayout.choiceLabels) return sheetLayout.choiceLabels.slice(0, sheetLayout.choices);
             return all.slice(0, (typeof sheetLayout !== 'undefined' && sheetLayout.choices) || 4);
         }
@@ -2843,6 +3213,7 @@ function clearIdRegion() {
                 startResultsAutoRefresh();
                 refreshResultsNow(false);
             }
+            if (tabId === 'sheet' && typeof applySheetZoom === 'function') applySheetZoom();
             lucide.createIcons();
         }
 
@@ -2959,6 +3330,7 @@ function clearIdRegion() {
             renderResultsTable();
             renderAnswerSheetCanvas();
             renderIdFormatCard();
+            renderSheetStyleCard();
         }
 
         function updateHeaderSummaries() {
@@ -3621,18 +3993,85 @@ function clearIdRegion() {
             };
 
             // 1. พื้นหลัง + กรอบหน้ากระดาษ
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, SHEET_W, SHEET_H);
+            const _st = sheetStyle();
+            drawSheetBackground(ctx, _st);
             card(20.5, 20.5, SHEET_W - 41, SHEET_H - 41, 10, null, LINE, 1);
 
-            // 2. จุดมาร์ก (สี่เหลี่ยมดำทึบ ห้ามเปลี่ยนสี/ตำแหน่ง)
+            // 2. จุดมาร์ก (สี่เหลี่ยมดำทึบ ห้ามเปลี่ยนสี/ตำแหน่ง) · มีพื้นหลังลาย: เว้นขอบขาวรอบจุดเพื่อให้สแกนหาจุดเจอ
+            if (_st.bg !== 'none') {
+                ctx.fillStyle = '#ffffff';
+                coords.markers.forEach(m => {
+                    const s = m.size / 2 + 9;
+                    const g = ctx.createRadialGradient(m.x, m.y, s * 0.9, m.x, m.y, s * 2);
+                    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+                    ctx.fillStyle = g; ctx.fillRect(m.x - s * 2, m.y - s * 2, s * 4, s * 4);
+                    ctx.fillStyle = '#ffffff'; ctx.fillRect(m.x - s, m.y - s, 2 * s, 2 * s);
+                });
+            }
             ctx.fillStyle = '#000000';
             coords.markers.forEach(m => { ctx.fillRect(m.x - m.size / 2, m.y - m.size / 2, m.size, m.size); });
 
             // 3. ชื่อกระดาษ
-            tx('กระดาษคำตอบ', 85, 84, 'bold 26px Prompt, sans-serif', 'left', 215, INK);
-            tx('ANSWER SHEET (OMR)', 86, 100, '600 9px Prompt, sans-serif', 'left', 215, MUTED);
-            hl(85, 300, 109, INK, 1.6);
+            if (SHEET_ART.banner) {
+                // ภาพหัวกระดาษแทนข้อความ: วางพอดีกรอบ 395x84 ชิดซ้าย
+                const im = SHEET_ART.banner, k = Math.min(395 / im.width, 84 / im.height);
+                ctx.drawImage(im, 85, 28, im.width * k, im.height * k);
+            } else if (_st.bg === 'banner' && SHEET_ART.top && !_st.overText) {
+                // ใช้ภาพแบนเนอร์บนที่อัปโหลดเป็นหัวกระดาษ (ภาพมีชื่อโครงการ/โลโก้อยู่แล้ว จึงไม่วาดข้อความทับ)
+            } else if (_st.bg === 'banner') {
+                // หัวกระดาษแบบแบนเนอร์: โลโก้วงกลมมีขอบทอง + ป้ายชื่อโครงการ + ชื่อกระดาษ + ชื่อโรงเรียนมีเส้นข้าง
+                const C1 = _st.c1, C2 = _st.c2, logo = SHEET_ART.logo;
+                let tX = 85;
+                if (logo) {
+                    const R = 31, cx = 85 + R + 3, cy = 66;
+                    ctx.beginPath(); ctx.arc(cx, cy, R + 3, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+                    ctx.strokeStyle = C2; ctx.lineWidth = 3; ctx.stroke();
+                    ctx.beginPath(); ctx.arc(cx, cy, R + 5.5, 0, Math.PI * 2); ctx.strokeStyle = C1; ctx.lineWidth = 1.2; ctx.stroke();
+                    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+                    const k = Math.max(2 * R / logo.width, 2 * R / logo.height);
+                    ctx.drawImage(logo, cx - logo.width * k / 2, cy - logo.height * k / 2, logo.width * k, logo.height * k);
+                    ctx.restore();
+                    tX = cx + R + 14;
+                }
+                const mW = 478 - tX, hasProj = !!_st.project.trim();
+                const al = _st.align === 'auto' ? 'center' : _st.align;
+                const cx2 = al === 'left' ? tX : (al === 'right' ? 478 : tX + mW / 2);
+                const ox = w => al === 'left' ? cx2 : (al === 'right' ? cx2 - w : cx2 - w / 2);
+                if (hasProj) {
+                    ctx.font = 'bold 12.5px Prompt, sans-serif';
+                    const pw = Math.min(mW - 20, ctx.measureText(_st.project).width + 30);
+                    card(ox(pw), 30, pw, 21, 10.5, C1, C2, 1.4);
+                    tx(_st.project, ox(pw) + pw / 2, 44.5, 'bold 12.5px Prompt, sans-serif', 'center', pw - 20, '#ffffff');
+                }
+                const tsz = _st.titleSize || 29;
+                tx(_st.title, cx2, hasProj ? 79 : 70, `bold ${tsz}px Prompt, sans-serif`, al, mW, C1);
+                ctx.fillStyle = C2; rr(ox(76), hasProj ? 84 : 76, 76, 3.5, 1.75); ctx.fill();
+                tx(_st.subtitle, cx2, hasProj ? 102 : 96, 'bold 10.5px Prompt, sans-serif', al, mW - 70, C1);
+                if (_st.extra) tx(_st.extra, cx2, 115, '600 9px Prompt, sans-serif', al, mW, C1);
+                if (_st.subtitle && al === 'center') {
+                    ctx.font = 'bold 10.5px Prompt, sans-serif';
+                    const sw = Math.min(mW - 70, ctx.measureText(_st.subtitle).width) / 2, sy = hasProj ? 98.5 : 92.5;
+                    hl(Math.max(tX, cx2 - sw - 38), cx2 - sw - 6, sy, C1, 1.2);
+                    hl(cx2 + sw + 6, Math.min(478, cx2 + sw + 38), sy, C1, 1.2);
+                }
+            } else {
+                const logo = SHEET_ART.logo;
+                let tX = 85;
+                if (logo) {
+                    const k = Math.min(62 / logo.width, 62 / logo.height);
+                    ctx.drawImage(logo, 85, 34, logo.width * k, logo.height * k);
+                    tX = 85 + logo.width * k + 10;
+                }
+                const mW = 478 - tX, hasProj = !!_st.project.trim();
+                const al = _st.align === 'auto' ? 'left' : _st.align;
+                const ax = al === 'left' ? tX : (al === 'right' ? 478 : tX + mW / 2);
+                const lw = Math.max(160, mW * 0.6), lx = al === 'left' ? tX : (al === 'right' ? 478 - lw : ax - lw / 2);
+                if (hasProj) tx(_st.project, ax, 47, 'bold 11.5px Prompt, sans-serif', al, mW, TEXT2);
+                tx(_st.title, ax, hasProj ? 76 : 84, `bold ${_st.titleSize || 26}px Prompt, sans-serif`, al, mW, INK);
+                tx(_st.subtitle, ax, hasProj ? 92 : 100, '600 9.5px Prompt, sans-serif', al, mW, MUTED);
+                hl(lx, Math.min(478, lx + lw), hasProj ? 103 : 109, INK, 1.6);
+                if (_st.extra) tx(_st.extra, ax, 116, '600 9px Prompt, sans-serif', al, mW, TEXT2);
+            }
 
             // 4. ช่อง "กรรมการคุมสอบ กรณีขาดสอบ" (อยู่เหนือกล่องรหัสนักเรียน กว้างเท่ากัน)
             if (sheetLayout.absent) {
@@ -3800,13 +4239,21 @@ function clearIdRegion() {
                 if (kind === 'tick') { ctx.beginPath(); ctx.moveTo(x - 3, y); ctx.lineTo(x - 0.8, y + 2.6); ctx.lineTo(x + 3.6, y - 3.2); ctx.stroke(); }
                 tx(label, x + 9, y + 3, (i === 0 ? 'bold ' : '') + '8.5px Prompt, sans-serif', 'left', 104, i === 0 ? INK : TEXT2);
             });
-            card(80, 1069, 634, 18, 5, TINT, LINE, 1);
-            tx('เครื่องจะตรวจข้อมูลตามที่ท่านระบาย  ·  กระดาษคำตอบ หน้า 1', 397, 1081.5, 'bold 10.5px Prompt, sans-serif', 'center', 610, INK);
+            if (_st.bg === 'banner') {
+                card(80, 1069, 634, 18, 9, _st.c1, _st.c2, 1.4);
+                tx(_st.footer || 'เครื่องจะตรวจข้อมูลตามที่ท่านระบาย  ·  กระดาษคำตอบ หน้า 1', 397, 1081.5, 'bold 10.5px Prompt, sans-serif', 'center', 610, '#ffffff');
+            } else {
+                card(80, 1069, 634, 18, 5, TINT, LINE, 1);
+                tx(_st.footer || 'เครื่องจะตรวจข้อมูลตามที่ท่านระบาย  ·  กระดาษคำตอบ หน้า 1', 397, 1081.5, 'bold 10.5px Prompt, sans-serif', 'center', 610, INK);
+            }
         }
 
 function renderAnswerSheetCanvas() {
             const canvas = document.getElementById('answer-sheet-canvas');
             if (!canvas) return;
+            const _sc = Math.min(3, Math.max(2, (effectiveSheetZoom() / 100) * (window.devicePixelRatio || 1)));
+            canvas.width = Math.round(SHEET_W * _sc); canvas.height = Math.round(SHEET_H * _sc);
+            canvas.getContext('2d').setTransform(_sc, 0, 0, _sc, 0, 0);
             const selectedId = document.getElementById('sheet-student-selector')?.value || '';
             const stu = selectedId ? findStudentById(selectedId) : null;
             drawOMRSheetOnCanvas(canvas, {
@@ -4469,7 +4916,8 @@ function renderAnswerSheetCanvas() {
                 absent: absent,
                 cancelled: cancelled
             };
-            if (absent) showToast('พบการฝน "ขาดสอบ" บนกระดาษนี้ ตรวจดูก่อนบันทึก (ผลจะถูกติดป้ายขาดสอบ)', 'warning');
+            showAbsentBar(!!absent);
+            if (absent) showToast('พบการฝน "ขาดสอบ" บนกระดาษนี้ กดปุ่ม "บันทึกขาดสอบ" หรือเลือกตรวจตามปกติ', 'warning');
             else if (cancelled) showToast('พบการฝน "ยกเลิกกระดาษคำตอบ" บนกระดาษนี้ ตรวจดูก่อนบันทึก (ผลจะถูกติดป้ายยกเลิก)', 'warning');
 
             document.getElementById('btn-save-scan').disabled = false;
@@ -4910,6 +5358,7 @@ function renderAnswerSheetCanvas() {
                 return;
             }
             window._confirmLowConfidence = false;
+            if (currentScanData.absent) { saveAsAbsent(); return; }
 
 
             const editedId = document.getElementById('scanned-student-id').value.trim() || 'ไม่ระบุ';
