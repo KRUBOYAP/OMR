@@ -511,6 +511,28 @@
                 <p class="text-[11px] text-slate-400">กระดาษที่พิมพ์ด้วยรูปแบบเก่าจะอ่านด้วยรูปแบบใหม่ไม่ได้ ควรพิมพ์ใหม่ทุกครั้งที่เปลี่ยนรูปแบบ · แก้ไฟล์ที่ดาวน์โหลดแล้วอัปโหลดกลับได้ (ใส่เฉพาะค่าที่ต้องการเปลี่ยนก็ได้)</p>
             </div>
 
+            <!-- รูปแบบรหัสนักเรียนบนกระดาษมาตรฐาน -->
+            <div id="id-format-card" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm no-print space-y-2.5">
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-800">รูปแบบรหัสนักเรียนบนกระดาษมาตรฐาน</h2>
+                    <span id="id-format-preview" class="font-mono text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg"></span>
+                </div>
+                <div class="flex flex-wrap items-end gap-3">
+                    <label class="text-xs text-slate-600">ตัวนำหน้ารหัส (พิมพ์ไว้บนกระดาษ)
+                        <input type="text" id="id-format-prefix" maxlength="12" placeholder="เช่น PRE70-" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9-]/g,'')"
+                            class="mt-1 block w-40 font-mono text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="text-xs text-slate-600">จำนวนหลักตัวเลขที่ต้องฝน
+                        <select id="id-format-digits" class="mt-1 block text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option>
+                        </select>
+                    </label>
+                    <button onclick="applyIdFormat()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl">ใช้รูปแบบนี้</button>
+                    <button onclick="suggestIdFormat()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-4 py-2.5 rounded-xl">ตรวจจากรายชื่อนักเรียน</button>
+                </div>
+                <p id="id-format-note" class="text-xs text-slate-500"></p>
+            </div>
+
             <!-- Batch Print -->
             <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
                 <div class="flex items-start gap-3">
@@ -739,11 +761,7 @@
                         <p class="text-xs text-slate-500 mt-0.5">ชุดข้อสอบ: <span id="results-exam-title" class="font-semibold text-slate-700">สอบกลางภาค 1/2569</span></p>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <span id="results-refresh-status" class="text-[11px] text-slate-400">รีเฟรชอัตโนมัติทุก 10 วินาที</span>
-                        <button onclick="refreshResultsNow(true)" id="btn-refresh-results" class="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
-                            <i data-lucide="refresh-cw" class="w-4 h-4"></i> <span id="btn-refresh-results-label">รีเฟรช</span>
-                        </button>
+                    <div class="flex items-center gap-2.5">
                         <button onclick="toggleAuditLog()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
                             <i data-lucide="history" class="w-4 h-4"></i> ประวัติการตรวจ (Log)
                         </button>
@@ -837,7 +855,13 @@
                 { id: 'sub_2', name: 'คณิตศาสตร์', start: 11, end: 20, pointsPerQ: 2 },
                 { id: 'sub_3', name: 'ภาษาอังกฤษ', start: 21, end: 30, pointsPerQ: 1 }
             ],
-            students: [], // เริ่มว่าง (มีปุ่ม "โหลดรายชื่อตัวอย่าง" ในหน้านักเรียน)
+            students: [
+                { id: '67001', name: 'เด็กชายสมชาย ใจดี', room: 'ม.3/1' },
+                { id: '67002', name: 'เด็กหญิงสมหญิง รักเรียน', room: 'ม.3/1' },
+                { id: '67003', name: 'เด็กชายกิตติพงศ์ มุ่งมั่น', room: 'ม.3/2' },
+                { id: '67004', name: 'เด็กหญิงปิยะธิดา สดใส', room: 'ม.3/2' },
+                { id: '67005', name: 'เด็กชายธนากร เก่งกล้า', room: 'ม.3/3' }
+            ],
             answerKeys: {}, // { 1: 0, 2: 2, ... } where 0=A, 1=B, 2=C, 3=D
             results: []     // Array of graded student records
         };
@@ -899,6 +923,68 @@ function computeHomography(from, to) {
 }
 
 /* ---------- A2. ดัดภาพด้วย homography (แทนฟังก์ชันเดิม ชื่อและพารามิเตอร์เหมือนเดิม) ---------- */
+function applyH(h, x, y) {
+    const w = h[6] * x + h[7] * y + 1;
+    return { x: (h[0] * x + h[1] * y + h[2]) / w, y: (h[3] * x + h[4] * y + h[5]) / w };
+}
+
+// homography จากจุดคู่ตั้งแต่ 4 จุดขึ้นไปด้วยกำลังสองน้อยสุด (normalize พิกัดก่อนเพื่อความเสถียร)
+function fitHomography(from, to) {
+    const n = from.length;
+    if (n < 4) return null;
+    if (n === 4) return computeHomography(from, to);
+    const norm = pts => {
+        let cx = 0, cy = 0; pts.forEach(p => { cx += p.x; cy += p.y; }); cx /= pts.length; cy /= pts.length;
+        let d = 0; pts.forEach(p => d += Math.hypot(p.x - cx, p.y - cy)); d /= pts.length;
+        return { cx, cy, s: d > 1e-9 ? Math.SQRT2 / d : 1 };
+    };
+    const nf = norm(from), nt = norm(to);
+    const AtA = Array.from({ length: 8 }, () => new Array(8).fill(0)), Atb = new Array(8).fill(0);
+    const add = (row, b) => { for (let i = 0; i < 8; i++) { Atb[i] += row[i] * b; for (let j = 0; j < 8; j++) AtA[i][j] += row[i] * row[j]; } };
+    for (let i = 0; i < n; i++) {
+        const x = (from[i].x - nf.cx) * nf.s, y = (from[i].y - nf.cy) * nf.s;
+        const u = (to[i].x - nt.cx) * nt.s, v = (to[i].y - nt.cy) * nt.s;
+        add([x, y, 1, 0, 0, 0, -u * x, -u * y], u);
+        add([0, 0, 0, x, y, 1, -v * x, -v * y], v);
+    }
+    for (let c = 0; c < 8; c++) {
+        let p = c;
+        for (let r = c + 1; r < 8; r++) if (Math.abs(AtA[r][c]) > Math.abs(AtA[p][c])) p = r;
+        if (Math.abs(AtA[p][c]) < 1e-12) return null;
+        [AtA[c], AtA[p]] = [AtA[p], AtA[c]]; [Atb[c], Atb[p]] = [Atb[p], Atb[c]];
+        for (let r = c + 1; r < 8; r++) {
+            const f = AtA[r][c] / AtA[c][c];
+            for (let k = c; k < 8; k++) AtA[r][k] -= f * AtA[c][k];
+            Atb[r] -= f * Atb[c];
+        }
+    }
+    const hn = new Array(8);
+    for (let r = 7; r >= 0; r--) {
+        let s = Atb[r];
+        for (let k = r + 1; k < 8; k++) s -= AtA[r][k] * hn[k];
+        hn[r] = s / AtA[r][r];
+    }
+    // H = Tt^-1 * Hn * Tf
+    const Hn = [[hn[0], hn[1], hn[2]], [hn[3], hn[4], hn[5]], [hn[6], hn[7], 1]];
+    const Tf = [[nf.s, 0, -nf.s * nf.cx], [0, nf.s, -nf.s * nf.cy], [0, 0, 1]];
+    const Tti = [[1 / nt.s, 0, nt.cx], [0, 1 / nt.s, nt.cy], [0, 0, 1]];
+    const mul = (A, B) => A.map((_, i) => B[0].map((__, j) => A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j]));
+    const H = mul(Tti, mul(Hn, Tf));
+    const z = H[2][2];
+    if (Math.abs(z) < 1e-12) return null;
+    return [H[0][0] / z, H[0][1] / z, H[0][2] / z, H[1][0] / z, H[1][1] / z, H[1][2] / z, H[2][0] / z, H[2][1] / z];
+}
+
+// จุดมาร์กทั้งหมดของรูปแบบกระดาษ: 4 มุม + กลางซ้าย/ขวา (ถ้ามี) = จุดหลัก, และจุดย่อย (ถ้ามี)
+function allMarkerSpecs(M) {
+    const subSize = M.subSize || Math.round(M.size * 0.6);
+    const out = [['tl', M.tl], ['tr', M.tr], ['bl', M.bl], ['br', M.br]].map(([k, p]) => ({ key: k, x: p.x, y: p.y, size: M.size, main: true }));
+    if (M.ml) out.push({ key: 'ml', x: M.ml.x, y: M.ml.y, size: M.size, main: true });
+    if (M.mr) out.push({ key: 'mr', x: M.mr.x, y: M.mr.y, size: M.size, main: true });
+    (M.sub || []).forEach((p, i) => out.push({ key: 's' + i, x: p.x, y: p.y, size: subSize, main: false }));
+    return out;
+}
+
 function warpImageUsingCorners(srcCanvas, dstCanvas, corners) {
     const dstCtx = dstCanvas.getContext('2d');
     const sw = srcCanvas.width, sh = srcCanvas.height;
@@ -908,7 +994,7 @@ function warpImageUsingCorners(srcCanvas, dstCanvas, corners) {
     const _mk = sheetLayout.markers;
     const dstPts = [_mk.tl, _mk.tr, _mk.bl, _mk.br].map(m => ({ x: m.x, y: m.y }));
     const srcPts = [corners.tl, corners.tr, corners.bl, corners.br];
-    const h = computeHomography(dstPts, srcPts);
+    const h = corners.h || computeHomography(dstPts, srcPts);
     if (!h) {
         dstCtx.drawImage(srcCanvas, 0, 0, SHEET_W, SHEET_H);
         return false;
@@ -1093,11 +1179,10 @@ function cloudConfigPayload() {
     };
     // เซลล์ใน Google Sheets เก็บได้ไม่เกิน 50,000 ตัวอักษร: ตัด log เก่าที่ฝั่งชีตถ้าใหญ่เกิน (ในเครื่องยังเก็บครบ)
     let n = JSON.stringify(obj).length;
-    while (n > 300000 && obj.logs.length > 0) {
+    while (n > 44000 && obj.logs.length > 0) {
         obj.logs = obj.logs.slice(Math.max(1, Math.ceil(obj.logs.length * 0.2)));
         n = JSON.stringify(obj).length;
     }
-    if (n > 900000) throw new Error('ข้อมูลชุดข้อสอบ/เฉลยใหญ่เกินไปสำหรับซิงก์ ลองลบชุดข้อสอบที่ไม่ใช้แล้ว');
     return obj;
 }
 
@@ -1244,22 +1329,6 @@ function pendingIds() { if (!Array.isArray(appState.pendingResultIds)) appState.
 function markPending(id) { const p = pendingIds(); if (!p.includes(id)) p.push(id); }
 function persistQuiet() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {} }
 function unmarkPending(ids) { appState.pendingResultIds = pendingIds().filter(x => !ids.includes(x)); persistQuiet(); }
-// ผลตรวจที่ลบในเครื่องแล้วแต่ยังลบบนชีตไม่สำเร็จ: ต้องไม่ถูกดึงกลับมา และจะลองลบซ้ำ
-function pendingDeletes() { if (!Array.isArray(appState.pendingDeleteIds)) appState.pendingDeleteIds = []; return appState.pendingDeleteIds; }
-function markDeleted(ids) { const p = pendingDeletes(); ids.forEach(id => { if (!p.includes(id)) p.push(id); }); }
-function unmarkDeleted(ids) { appState.pendingDeleteIds = pendingDeletes().filter(x => !ids.includes(x)); persistQuiet(); }
-async function cloudDeleteResults(ids) {
-    if (!ids.length) return null;
-    let r;
-    try { r = await cloudCall('deleteResults', { ids: ids }); }
-    catch (e) {
-        // Code.gs เวอร์ชันเก่ายังไม่มี deleteResults: ลบทีละรายการแทน
-        if (/ไม่รู้จัก action/.test(String((e && e.message) || e))) { for (const id of ids) r = await cloudCall('deleteResult', { id: id }); }
-        else throw e;
-    }
-    if (r) unmarkDeleted(ids);
-    return r;
-}
 let _lastSynced = { config: '', students: '' }, _cloudChecked = false;
 function scheduleCloudSync() {
     if (JSON.stringify(appState.students) !== _lastSynced.students && !appState.studentsDirty) { appState.studentsDirty = true; persistQuiet(); }
@@ -1273,9 +1342,7 @@ function scheduleCloudSync() {
             const remote = await cloudCall('load');
             mergeCloudSets(remote.config);
             const _nBefore = (appState.students || []).length;
-            const _wasDirty = !!appState.studentsDirty;
             mergeStudents(remote.students);
-            if (!_wasDirty) _lastSynced.students = JSON.stringify(appState.students);
             if (before !== JSON.stringify([appState.sets, appState.activeSetId]) || _nBefore !== appState.students.length) { renderAll(); renderLayoutInfo(); }
             const cfgJson = JSON.stringify(cloudConfigPayload());
             const stuJson = JSON.stringify(appState.students);
@@ -1286,8 +1353,6 @@ function scheduleCloudSync() {
             if (stuJson !== _lastSynced.students) {
                 await cloudCall('saveStudents', { students: appState.students });
                 _lastSynced.students = stuJson;
-                appState.studentsDirty = false; appState.deletedStudentIds = []; persistQuiet();
-            } else if (appState.studentsDirty) {
                 appState.studentsDirty = false; appState.deletedStudentIds = []; persistQuiet();
             }
             if (!_cloudChecked) {
@@ -1319,10 +1384,8 @@ async function cloudPull() {
         return;
     }
     window._cloudPulling = true;
-    let keepLocal, keepStudents, localOnly, delIds = [];
-    try {
     const merged = mergeCloudSets(d.config);
-    keepLocal = !merged && (appState.sets || []).length > 1; // ชีตยังเป็นแบบชุดเดียว: ไม่ทับชุดในเครื่อง
+    const keepLocal = !merged && (appState.sets || []).length > 1; // ชีตยังเป็นแบบชุดเดียว: ไม่ทับชุดในเครื่อง
     if (!merged && !keepLocal) {
         appState.examName = d.config.examName || appState.examName;
         appState.choiceType = d.config.choiceType || appState.choiceType;
@@ -1333,22 +1396,17 @@ async function cloudPull() {
     const _oldNo = {};
     appState.students.forEach(st => { if (st.no) _oldNo[st.id] = st.no; });
     // รายชื่อที่แก้ในเครื่องแต่ยังไม่ขึ้นชีต (ซิงก์ครั้งก่อนล้มเหลว) ต้องไม่ถูกทับ
-    keepStudents = !!appState.studentsDirty && (appState.students || []).length > 0;
+    const keepStudents = !!appState.studentsDirty && (appState.students || []).length > 0;
     mergeStudents(d.students);
-    if (!appState.studentsDirty) _lastSynced.students = JSON.stringify(appState.students);
     // ผลตรวจ: ใช้ของชีตเป็นหลัก + เก็บผลที่บันทึกในเครื่องแล้วยังไม่ขึ้นชีตไว้ แล้วอัปโหลดตามขึ้นไป
-    delIds = pendingDeletes().slice();
-    const delSet = new Set(delIds);
-    const serverRes = d.results.filter(r => !delSet.has(r.id)); // ลบในเครื่องแล้ว ห้ามดึงกลับ
-    const serverIds = new Set(serverRes.map(r => r.id));
+    const serverIds = new Set(d.results.map(r => r.id));
     const pend = new Set(pendingIds());
-    localOnly = (appState.results || []).filter(r => pend.has(r.id) && !serverIds.has(r.id) && !delSet.has(r.id));
-    appState.pendingResultIds = pendingIds().filter(id => !serverIds.has(id) && !delSet.has(id));
-    appState.results = localOnly.concat(serverRes.slice().reverse()); // ในชีตเรียงเก่า->ใหม่ แอปแสดงใหม่->เก่า
+    const localOnly = (appState.results || []).filter(r => pend.has(r.id) && !serverIds.has(r.id));
+    appState.pendingResultIds = pendingIds().filter(id => !serverIds.has(id));
+    appState.results = localOnly.concat(d.results.slice().reverse()); // ในชีตเรียงเก่า->ใหม่ แอปแสดงใหม่->เก่า
     ensureAnswerKeysPopulated();
     saveToLocalStorage(false);
-    } finally { window._cloudPulling = false; }
-    if (delIds.length) cloudDeleteResults(delIds).catch(cloudError);
+    window._cloudPulling = false;
     renderAll();
     renderLayoutInfo();
     if (keepLocal || keepStudents) scheduleCloudSync(); // อัปโหลดทุกชุด/รายชื่อของเครื่องนี้ขึ้นชีต
@@ -1587,8 +1645,9 @@ async function printBatchSheets() {
     const list = getBatchList();
     if (!list.length) { showToast('ไม่มีรายชื่อนักเรียนให้พิมพ์', 'warning'); return; }
     if (sheetLayout.studentId && !sheetLayout.studentIdRegion) {
-        const odd = list.filter(x => !/^\d{5}$/.test(x.id)).length;
-        if (odd) showToast(`มี ${odd} คนที่รหัสไม่ใช่เลข 5 หลัก ตารางฝนรหัสของคนเหล่านี้จะว่าง (ใช้รูปแบบที่อ่านรหัสจากมุมกระดาษแทนได้)`, 'warning');
+        const odd = list.filter(x => idDigitString(x.id) === null);
+        const f = idFormat();
+        if (odd.length) showToast(`มี ${odd.length} คนที่รหัสไม่ตรงรูปแบบ "${f.prefix || '(ไม่มีตัวนำหน้า)'} + ตัวเลข ${f.digits} หลัก" (เช่น ${odd[0].id}) ตารางฝนรหัสของคนเหล่านี้จะว่าง ปรับรูปแบบรหัสด้านบนให้ตรงก่อนพิมพ์`, 'warning');
     }
     if (list.length > 300 && !confirm(`จะสร้างกระดาษคำตอบ ${list.length} แผ่น อาจใช้เวลานาน ดำเนินการต่อหรือไม่?`)) return;
     const btn = document.getElementById('btn-batch-print');
@@ -1635,66 +1694,6 @@ window.addEventListener('afterprint', () => {
         if (a) a.innerHTML = '';
     }
 });
-
-
-// ---------- รีเฟรชตารางสรุปผลอัตโนมัติ (ทำงานเฉพาะตอนอยู่ในหน้า "สรุปผลและส่งออก") ----------
-const RESULTS_REFRESH_MS = 10000;
-let _resTimer = null, _resRefreshing = false;
-function resultsTabVisible() {
-    const el = document.getElementById('tab-results');
-    return !!el && !el.classList.contains('hidden');
-}
-async function pullResultsFromCloud() {
-    if (!cloud.url || _syncPending || window._cloudPulling) return false;
-    const d = await cloudCall('load');
-    if (!d || !Array.isArray(d.results)) return false;
-    if (_syncPending || window._cloudPulling) return false; // ระหว่างรอมีการแก้ในเครื่อง ให้รอบซิงก์จัดการ
-    const before = JSON.stringify((appState.results || []).map(r => r.id));
-    const delSet = new Set(pendingDeletes());
-    const serverRes = d.results.filter(r => !delSet.has(r.id));
-    const serverIds = new Set(serverRes.map(r => r.id));
-    const pend = new Set(pendingIds());
-    const localOnly = (appState.results || []).filter(r => pend.has(r.id) && !serverIds.has(r.id) && !delSet.has(r.id));
-    appState.pendingResultIds = pendingIds().filter(id => !serverIds.has(id) && !delSet.has(id));
-    appState.results = localOnly.concat(serverRes.slice().reverse());
-    persistQuiet();
-    if (localOnly.length) {
-        cloudCall('addResults', { results: localOnly.slice().reverse() })
-            .then(r => { if (r) unmarkPending(localOnly.map(x => x.id)); }).catch(() => {});
-    }
-    return before !== JSON.stringify(appState.results.map(r => r.id));
-}
-async function refreshResultsNow(manual) {
-    if (_resRefreshing) return;
-    if (!manual && (!resultsTabVisible() || document.visibilityState !== 'visible')) return;
-    _resRefreshing = true;
-    const btn = document.getElementById('btn-refresh-results');
-    const lbl = document.getElementById('btn-refresh-results-label');
-    const st = document.getElementById('results-refresh-status');
-    if (btn) btn.disabled = true;
-    if (lbl) lbl.textContent = 'กำลังรีเฟรช...';
-    try {
-        let changed = false;
-        try { changed = await pullResultsFromCloud(); }
-        catch (e) { if (manual) cloudError(e); else console.warn('auto refresh', e); }
-        if (resultsTabVisible()) {
-            if (changed || manual) { updateHeaderSummaries(); populateResultsRoomFilter(); renderResultsTable(); }
-        }
-        if (st) st.textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH') + ' · รีเฟรชอัตโนมัติทุก 10 วินาที';
-    } finally {
-        _resRefreshing = false;
-        if (btn) btn.disabled = false;
-        if (lbl) lbl.textContent = 'รีเฟรช';
-    }
-}
-function startResultsAutoRefresh() {
-    stopResultsAutoRefresh();
-    _resTimer = setInterval(() => refreshResultsNow(false), RESULTS_REFRESH_MS);
-}
-function stopResultsAutoRefresh() {
-    if (_resTimer) { clearInterval(_resTimer); _resTimer = null; }
-}
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && resultsTabVisible()) refreshResultsNow(false); });
 
 // ---------- ส่งออกคะแนนเป็น Google Sheets สาธารณะ ----------
 function buildScoreTable() {
@@ -1787,14 +1786,56 @@ const DEFAULT_LAYOUT = {
     rowGap: 26,
     choiceGap: 26,
     bubbleRadius: 8.2,
-    studentId: { startX: 530, startY: 132, colGap: 32, rowGap: 18, radius: 6.5 },
+    studentId: { startX: 530, startY: 132, colGap: 32, rowGap: 18, radius: 6.5, digits: 5, prefix: '' },
     rowYs: null,
     choiceLabels: null,
     studentIdRegion: null,
-    markers: { size: 28, tl: { x: 50, y: 50 }, tr: { x: 744, y: 50 }, bl: { x: 50, y: 1073 }, br: { x: 744, y: 1073 } }
+    markers: {
+        size: 28, tl: { x: 50, y: 50 }, tr: { x: 744, y: 50 }, bl: { x: 50, y: 1073 }, br: { x: 744, y: 1073 },
+        // จุดหลักกลางซ้าย/ขวา และจุดย่อย 6 จุด (ช่องว่างระหว่างคอลัมน์คำตอบ บน/กลาง/ล่าง)
+        ml: { x: 50, y: 561 }, mr: { x: 744, y: 561 },
+        subSize: 16, sub: [{ x: 229, y: 344 }, { x: 559, y: 344 }, { x: 229, y: 561 }, { x: 559, y: 561 }, { x: 229, y: 1015 }, { x: 559, y: 1015 }]
+    }
 };
 let sheetLayout = JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
 
+// ---------- รูปแบบรหัสนักเรียนบนกระดาษมาตรฐาน: ตัวนำหน้า (พิมพ์ไว้) + ตัวเลข N หลัก (ฝนเอง) ----------
+// เช่น PRE70-0060 = ตัวนำหน้า "PRE70-" + 4 หลัก "0060"
+function idFormat() {
+    const L = sheetLayout.studentId;
+    return L ? { digits: Math.max(1, Math.min(7, Math.round(L.digits || 5))), prefix: String(L.prefix || '').toUpperCase() } : null;
+}
+function idDigitString(id) {   // รหัสเต็ม -> สตริงตัวเลขที่ต้องฝน (null ถ้าไม่ตรงรูปแบบ)
+    const f = idFormat();
+    if (!f || id === null || id === undefined || id === '') return null;
+    const s = String(id).toUpperCase();
+    if (f.prefix && !s.startsWith(f.prefix)) return null;
+    const rest = s.slice(f.prefix.length);
+    if (!/^\d+$/.test(rest) || rest.length > f.digits) return null;
+    return rest.padStart(f.digits, '0');
+}
+function idGeom() {
+    const L = sheetLayout.studentId;
+    if (!L) return null;
+    const f = idFormat();
+    const shift = f.digits < 5 ? (5 - f.digits) * L.colGap : 0;  // หลักน้อยกว่า 5: ชิดขวา เหลือที่ซ้ายไว้พิมพ์ตัวนำหน้า
+    const startX = L.startX + shift;
+    return { digits: f.digits, prefix: f.prefix, shift, startX, boxX0: L.startX - 30, boxW: (startX + (f.digits - 1) * L.colGap + 42) - (L.startX - 30) };
+}
+// ตรวจรูปแบบรหัสจากรายชื่อนักเรียน: เลือกแบบ (ตัวนำหน้า, จำนวนหลักท้ายรหัส) ที่พบมากที่สุด
+function detectIdFormatFromStudents() {
+    const cnt = {};
+    (appState.students || []).forEach(s => {
+        const m = String(s.id).toUpperCase().match(/^(.*?)(\d+)$/);
+        if (!m || m[2].length > 7) return;
+        const k = m[1] + '|' + m[2].length;
+        cnt[k] = (cnt[k] || 0) + 1;
+    });
+    const best = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+    if (!best) return null;
+    const [prefix, d] = best.split('|');
+    return { prefix, digits: Number(d), count: cnt[best], total: (appState.students || []).length };
+}
 function getLayoutCapacity() {
     return sheetLayout.columnX.length * sheetLayout.questionsPerColumn;
 }
@@ -1841,6 +1882,17 @@ function validateLayout(input) {
             ['tl', 'tr', 'bl', 'br'].forEach(k => {
                 if (mk[k] !== undefined) { if (okPt(mk[k])) M[k] = { x: mk[k].x, y: mk[k].y }; else errors.push(`markers.${k} ต้องมี x,y อยู่ในกระดาษ`); }
             });
+            // layout ที่ระบุ markers เอง: จุดกลาง/จุดย่อยเป็นตัวเลือก ไม่ระบุ = ไม่มี (ไม่ใช้ค่าของกระดาษมาตรฐาน)
+            delete M.ml; delete M.mr; delete M.sub; delete M.subSize;
+            ['ml', 'mr'].forEach(k => {
+                if (mk[k] !== undefined && mk[k] !== null) { if (okPt(mk[k])) M[k] = { x: mk[k].x, y: mk[k].y }; else errors.push(`markers.${k} ต้องมี x,y อยู่ในกระดาษ`); }
+            });
+            if (mk.sub !== undefined && mk.sub !== null) {
+                if (!Array.isArray(mk.sub) || mk.sub.length > 16 || !mk.sub.every(okPt)) errors.push('markers.sub ต้องเป็นอาเรย์จุด x,y (ไม่เกิน 16 จุด) อยู่ในกระดาษ');
+                else if (mk.sub.length) M.sub = mk.sub.map(p => ({ x: p.x, y: p.y }));
+            }
+            if (mk.subSize !== undefined) { if (typeof mk.subSize === 'number' && mk.subSize >= 6 && mk.subSize <= 40) M.subSize = mk.subSize; else errors.push('markers.subSize ต้องเป็นตัวเลข 6-40'); }
+            else if (M.sub) M.subSize = Math.round(M.size * 0.6);
             if (!(M.tl.x < M.tr.x && M.bl.x < M.br.x && M.tl.y < M.bl.y && M.tr.y < M.br.y)) errors.push('markers ต้องเรียงเป็นมุมซ้ายบน ขวาบน ซ้ายล่าง ขวาล่าง');
             else if (M.tr.x - M.tl.x < SHEET_W * 0.4 || M.bl.y - M.tl.y < SHEET_H * 0.4) errors.push('จุดมาร์คห่างกันน้อยเกินไป (ต้องกว้าง/สูงอย่างน้อย 40% ของกระดาษ)');
         }
@@ -1860,6 +1912,13 @@ function validateLayout(input) {
         else {
             const m = [['startX', 520, 640], ['startY', 120, 150], ['colGap', 16, 50], ['rowGap', 12, 24], ['radius', 3, 10]];
             m.forEach(([k, a, b]) => { const v = num(si[k], 'studentId.' + k, a, b); if (v !== null) L.studentId[k] = v; });
+            const dg = num(si.digits, 'studentId.digits', 1, 7);
+            if (dg !== null) { if (!Number.isInteger(dg)) errors.push('studentId.digits ต้องเป็นจำนวนเต็ม'); else L.studentId.digits = dg; }
+            if (si.prefix !== undefined) {
+                const px = String(si.prefix).toUpperCase();
+                if (!/^[A-Z0-9-]{0,12}$/.test(px)) errors.push('studentId.prefix ใช้ได้เฉพาะ A-Z 0-9 และ - ไม่เกิน 12 ตัว');
+                else L.studentId.prefix = px;
+            }
         }
     }
     // geometry checks (fit on the A4 sheet, bubbles must not overlap)
@@ -1882,7 +1941,14 @@ function validateLayout(input) {
     if (L.studentId) {
         const idBottom = L.studentId.startY + 9 * L.studentId.rowGap + 16;
         if (idBottom > 322) errors.push(`ตารางรหัสนักเรียนยาวเกินไป (ล่างสุด y=${Math.round(idBottom)} ต้องไม่เกิน 322)`);
-        if (L.studentId.startX + 4 * L.studentId.colGap + 42 > SHEET_W - 25) errors.push('ตารางรหัสนักเรียนล้นขอบขวา');
+        if (L.studentId.startX + (Math.max(5, L.studentId.digits || 5) - 1) * L.studentId.colGap + 42 > SHEET_W - 25) errors.push('ตารางรหัสนักเรียนล้นขอบขวา (ลดจำนวนหลักหรือ colGap)');
+    }
+    if (!errors.length && L.name === 'มาตรฐาน' && !L.markers.ml && !L.markers.mr && !L.markers.sub) {
+        const D = DEFAULT_LAYOUT.markers, M = L.markers;
+        if (M.size === D.size && ['tl', 'tr', 'bl', 'br'].every(k => M[k].x === D[k].x && M[k].y === D[k].y)) {
+            M.ml = { x: D.ml.x, y: D.ml.y }; M.mr = { x: D.mr.x, y: D.mr.y };
+            M.sub = D.sub.map(p => ({ x: p.x, y: p.y })); M.subSize = D.subSize;
+        }
     }
     return errors.length ? { ok: false, errors } : { ok: true, layout: L };
 }
@@ -1954,13 +2020,31 @@ function detectLayout(page) {   // page: 794x1123 canvas
     };
     const m = [corner(true, true), corner(false, true), corner(true, false), corner(false, false)];
     const pt = b => ({ x: +(b.x / K).toFixed(1), y: +(b.y / K).toFixed(1) });
+    // จุดหลักกลางซ้าย/ขวา (ขนาดเท่าจุดมุม อยู่กึ่งกลางความสูง) และจุดย่อย (สี่เหลี่ยมทึบเล็กกว่า อยู่ระหว่างกลุ่มคำตอบ)
+    const mainSize = median(m.map(b => b.w));
+    const midY = (m[0].y + m[2].y) / 2, spanY = m[2].y - m[0].y;
+    const pickMid = left => {
+        const refX = left ? (m[0].x + m[2].x) / 2 : (m[1].x + m[3].x) / 2;
+        const c = squares.filter(b => !m.includes(b) && Math.abs(b.w - mainSize) <= mainSize * 0.2 && Math.abs(b.x - refX) <= mainSize && Math.abs(b.y - midY) < spanY * 0.2);
+        c.sort((a, b) => Math.abs(a.y - midY) - Math.abs(b.y - midY));
+        return c[0] || null;
+    };
+    const ml = pickMid(true), mr = pickMid(false);
+    let subs = squares.filter(b => !m.includes(b) && b !== ml && b !== mr && b.w <= mainSize * 0.85 && b.w >= mainSize * 0.4
+        && b.x > gx0 - dia * 2 && b.x < gx1 + dia * 2 && b.y > m[0].y - mainSize && b.y < m[2].y + mainSize);
+    if (subs.length > 16) subs = [];
+    subs.sort((a, b) => Math.round(a.y / 30) - Math.round(b.y / 30) || a.x - b.x);
+    const markers = { size: Math.round(mainSize / K), tl: pt(m[0]), tr: pt(m[1]), bl: pt(m[2]), br: pt(m[3]) };
+    if (ml) markers.ml = pt(ml);
+    if (mr) markers.mr = pt(mr);
+    if (subs.length) { markers.sub = subs.map(pt); markers.subSize = Math.max(6, Math.round(median(subs.map(b => b.w)) / K)); }
     return {
         total: perCol.reduce((a, b) => a + b, 0),
         layout: {
             name: 'อ่านจากกระดาษภายนอก', choices, questionsPerColumn: rowYs.length,
             columnX: columnX.map(v => +(v / K).toFixed(1)), rowYs: rowYs.map(v => +(v / K).toFixed(1)),
             choiceGap: +(gap / K).toFixed(2), bubbleRadius: +(Math.min(dia / 2, gap * 0.42) / K).toFixed(1), studentId: null,
-            markers: { size: Math.round(median(m.map(b => b.w)) / K), tl: pt(m[0]), tr: pt(m[1]), bl: pt(m[2]), br: pt(m[3]) }
+            markers
         }
     };
 }
@@ -1998,10 +2082,11 @@ async function handleSheetTemplate(event) {
         L.columnX.forEach(x => L.rowYs.forEach(y => {
             for (let i = 0; i < L.choices; i++) { g.beginPath(); g.arc((x + i * L.choiceGap) * 2, y * 2, L.bubbleRadius * 2, 0, 7); g.stroke(); }
         }));
-        ['tl', 'tr', 'bl', 'br'].forEach(k => g.strokeRect((L.markers[k].x - L.markers.size / 2) * 2, (L.markers[k].y - L.markers.size / 2) * 2, L.markers.size * 2, L.markers.size * 2));
+        allMarkerSpecs(L.markers).forEach(s => g.strokeRect((s.x - s.size / 2) * 2 - 3, (s.y - s.size / 2) * 2 - 3, s.size * 2 + 6, s.size * 2 + 6));
+        const _mainN = 4 + (L.markers.ml ? 1 : 0) + (L.markers.mr ? 1 : 0), _subN = (L.markers.sub || []).length;
         const box = document.createElement('div');
         box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0f172a;display:flex;flex-direction:column;padding:12px;gap:8px;color:#fff';
-        box.innerHTML = `<p style="text-align:center;font-size:13px">พบ ${found.total} ข้อ ข้อละ ${L.choices} ตัวเลือก ตรวจว่าวงแดงตรงกับกระดาษ</p><div style="flex:1;min-height:0;display:flex;justify-content:center"></div><button type="button" style="padding:12px;border-radius:12px;background:#059669">ใช้รูปแบบนี้</button><button type="button" style="padding:8px">ยกเลิก</button>`;
+        box.innerHTML = `<p style="text-align:center;font-size:13px">พบ ${found.total} ข้อ ข้อละ ${L.choices} ตัวเลือก · จุดมาร์กหลัก ${_mainN} จุด · จุดย่อย ${_subN} จุด ตรวจว่ากรอบแดงตรงกับกระดาษ</p><div style="flex:1;min-height:0;display:flex;justify-content:center"></div><button type="button" style="padding:12px;border-radius:12px;background:#059669">ใช้รูปแบบนี้</button><button type="button" style="padding:8px">ยกเลิก</button>`;
         page.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain';
         box.children[1].appendChild(page);
         box.children[2].onclick = () => {
@@ -2063,11 +2148,60 @@ async function handleSheetTemplate(event) {
 }
 
 function renderLayoutInfo() {
+    renderIdFormatCard();
     const n = document.getElementById('layout-name');
     if (!n) return;
     n.textContent = sheetLayout.name;
     document.getElementById('layout-summary').textContent =
         `${sheetLayout.choices} ตัวเลือก · ${sheetLayout.questionsPerColumn} ข้อ/คอลัมน์ · ${sheetLayout.columnX.length} คอลัมน์ (รองรับสูงสุด ${getLayoutCapacity()} ข้อ)` + (sheetLayout.studentId ? '' : ' · ไม่มีตารางฝนรหัส') + (sheetLayout.studentIdRegion ? ' · อ่านรหัสจากมุมกระดาษ (OCR)' : (sheetLayout.studentId ? '' : ' (เลือกนักเรียนเองหลังสแกน)'));
+}
+
+function renderIdFormatCard() {
+    const card = document.getElementById('id-format-card');
+    if (!card) return;
+    const f = idFormat();
+    card.classList.toggle('hidden', !f);
+    if (!f) return;
+    const pi = document.getElementById('id-format-prefix'), ds = document.getElementById('id-format-digits');
+    if (pi && document.activeElement !== pi) pi.value = f.prefix;
+    if (ds) ds.value = String(f.digits);
+    document.getElementById('id-format-preview').textContent = f.prefix + '#'.repeat(f.digits);
+    const stu = appState.students || [];
+    const bad = stu.filter(s => idDigitString(s.id) === null);
+    const note = document.getElementById('id-format-note');
+    let html = `นักเรียนฝนรหัส = ตัวนำหน้าที่พิมพ์ไว้ + ตัวเลข ${f.digits} หลักในตาราง`;
+    if (stu.length) {
+        if (!bad.length) html += ` · รหัสนักเรียนทั้ง ${stu.length} คนตรงรูปแบบ`;
+        else {
+            const sg = detectIdFormatFromStudents();
+            html += ` · <b class="text-amber-700">${bad.length}/${stu.length} คนรหัสไม่ตรงรูปแบบ</b> (เช่น ${escHtml(bad[0].id)})`;
+            if (sg && (sg.prefix !== f.prefix || sg.digits !== f.digits)) html += ` · รายชื่อส่วนใหญ่เป็น <b>${escHtml(sg.prefix)}${'#'.repeat(sg.digits)}</b> (${sg.count} คน) กด "ตรวจจากรายชื่อนักเรียน"`;
+        }
+    }
+    note.innerHTML = html + '<br>เปลี่ยนรูปแบบแล้วต้องพิมพ์กระดาษใหม่ กระดาษที่พิมพ์ไว้เดิมใช้กับรูปแบบใหม่ไม่ได้';
+}
+
+function applyIdFormat() {
+    if (!sheetLayout.studentId) { showToast('รูปแบบกระดาษนี้ไม่มีตารางฝนรหัส', 'warning'); return; }
+    const prefix = (document.getElementById('id-format-prefix').value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
+    const digits = Number(document.getElementById('id-format-digits').value);
+    const probe = JSON.parse(JSON.stringify(sheetLayout));
+    probe.studentId.prefix = prefix; probe.studentId.digits = digits;
+    const v = validateLayout(probe);
+    if (!v.ok) { showToast(v.errors[0], 'error'); return; }
+    const err = applyLayout(v.layout, true);
+    if (err) { showToast(err, 'error'); return; }
+    logEvent('ตั้งรูปแบบรหัสนักเรียน', `${prefix || '(ไม่มีตัวนำหน้า)'} + ตัวเลข ${digits} หลัก`);
+    saveToLocalStorage(false);
+    showToast(`ตั้งรูปแบบรหัสเป็น ${prefix}${'#'.repeat(digits)} แล้ว`, 'success');
+}
+
+function suggestIdFormat() {
+    const sg = detectIdFormatFromStudents();
+    if (!sg) { showToast('ไม่พบรูปแบบรหัสที่ลงท้ายด้วยตัวเลขในรายชื่อนักเรียน', 'warning'); return; }
+    document.getElementById('id-format-prefix').value = sg.prefix;
+    document.getElementById('id-format-digits').value = String(Math.min(7, sg.digits));
+    showToast(`รายชื่อส่วนใหญ่ (${sg.count}/${sg.total} คน) เป็น ${sg.prefix}${'#'.repeat(sg.digits)} กด "ใช้รูปแบบนี้" เพื่อยืนยัน`, 'info');
 }
 
 function applyLayout(layout, quiet) {
@@ -2407,7 +2541,6 @@ function clearIdRegion() {
         // 3. TAB NAVIGATION & UI HELPERS
         // =========================================================================
         function switchTab(tabId) {
-            stopResultsAutoRefresh();
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.getElementById(`tab-${tabId}`).classList.remove('hidden');
 
@@ -2430,8 +2563,6 @@ function clearIdRegion() {
             } else if (tabId === 'results') {
                 populateResultsRoomFilter();
                 renderResultsTable();
-                startResultsAutoRefresh();
-                refreshResultsNow(false);
             }
             lucide.createIcons();
         }
@@ -2448,7 +2579,7 @@ function clearIdRegion() {
             };
 
             toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
-            { const _sp = document.createElement('span'); _sp.textContent = message; toast.appendChild(_sp); }
+            toast.innerHTML = `<span>${message}</span>`;
             
             container.appendChild(toast);
             requestAnimationFrame(() => {
@@ -2548,6 +2679,7 @@ function clearIdRegion() {
             populateResultsRoomFilter();
             renderResultsTable();
             renderAnswerSheetCanvas();
+            renderIdFormatCard();
         }
 
         function updateHeaderSummaries() {
@@ -2689,7 +2821,7 @@ function clearIdRegion() {
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 flex-1">
                             <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
-                            <input type="text" value="${escHtml(sub.name)}" oninput="updateSubjectField('${sub.id}', 'name', this.value)"
+                            <input type="text" value="${sub.name}" oninput="updateSubjectField('${sub.id}', 'name', this.value)"
                                 placeholder="ชื่อวิชา" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                         </div>
                         <button onclick="removeSubject('${sub.id}')" title="ลบวิชานี้" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors">
@@ -2837,7 +2969,6 @@ function clearIdRegion() {
                 }
                 const target = findStudentById(editingStudentId);
                 if (target) {
-                    if (target.id !== id) appState.deletedStudentIds = (appState.deletedStudentIds || []).concat(target.id);
                     target.id = id;
                     target.name = name;
                     target.room = room;
@@ -2877,7 +3008,7 @@ function clearIdRegion() {
 
             document.getElementById('student-form-title').innerHTML = `
                 <i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i>
-                แก้ไขข้อมูลนักเรียน (${escHtml(stu.id)})
+                แก้ไขข้อมูลนักเรียน (${stu.id})
             `;
             document.getElementById('btn-submit-student').innerHTML = `
                 <i data-lucide="save" class="w-4 h-4"></i>
@@ -2918,7 +3049,6 @@ function clearIdRegion() {
 
         function clearAllStudents() {
             if (appState.students.length === 0) return;
-            appState.deletedStudentIds = (appState.deletedStudentIds || []).concat(appState.students.map(s => s.id));
             appState.students = [];
             cancelEditStudent();
             saveToLocalStorage(false);
@@ -3030,17 +3160,17 @@ function clearIdRegion() {
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-50/80 transition-colors';
                 tr.innerHTML = `
-                    <td class="py-2.5 px-3 text-slate-600 font-medium">${escHtml(stu.no || '-')}</td>
-                    <td class="py-2.5 px-3 font-mono font-bold text-indigo-600 tracking-wider">${escHtml(stu.id)}</td>
-                    <td class="py-2.5 px-3 font-medium text-slate-800">${escHtml(stu.name)}</td>
+                    <td class="py-2.5 px-3 text-slate-600 font-medium">${stu.no || '-'}</td>
+                    <td class="py-2.5 px-3 font-mono font-bold text-indigo-600 tracking-wider">${stu.id}</td>
+                    <td class="py-2.5 px-3 font-medium text-slate-800">${stu.name}</td>
                     <td class="py-2.5 px-3 text-slate-600">
-                        <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${escHtml(stu.room || '-')}</span>
+                        <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${stu.room || '-'}</span>
                     </td>
                     <td class="py-2.5 px-3 text-right space-x-1">
-                        <button data-id="${escHtml(stu.id)}" onclick="editStudent(this.dataset.id)" title="แก้ไข" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
+                        <button onclick="editStudent('${stu.id}')" title="แก้ไข" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
                             <i data-lucide="edit-2" class="w-4 h-4"></i>
                         </button>
-                        <button data-id="${escHtml(stu.id)}" onclick="deleteStudent(this.dataset.id)" title="ลบ" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors">
+                        <button onclick="deleteStudent('${stu.id}')" title="ลบ" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
                     </td>
@@ -3100,7 +3230,7 @@ function clearIdRegion() {
                 const prevSheetVal = sheetSel.value;
                 sheetSel.innerHTML = '<option value="">-- กระดาษเปล่าทั่วไป (ไม่ระบุชื่อ) --</option>';
                 appState.students.forEach(s => {
-                    sheetSel.innerHTML += `<option value="${escHtml(s.id)}">${escHtml(s.no ? 'เลขที่ ' + s.no + ' ' : '')}${escHtml(s.id)} - ${escHtml(s.name)} (${escHtml(s.room)})</option>`;
+                    sheetSel.innerHTML += `<option value="${s.id}">${s.no ? 'เลขที่ ' + s.no + ' ' : ''}${s.id} - ${s.name} (${s.room})</option>`;
                 });
                 if (prevSheetVal && findStudentById(prevSheetVal)) {
                     sheetSel.value = prevSheetVal;
@@ -3116,12 +3246,7 @@ function clearIdRegion() {
         // Shared coordinate calculator so Generator and OMR Scanner use exact same layout!
         function getSheetCoordinates(totalQuestions) {
             const coords = {
-                markers: [
-                    { x: sheetLayout.markers.tl.x, y: sheetLayout.markers.tl.y },
-                    { x: sheetLayout.markers.tr.x, y: sheetLayout.markers.tr.y },
-                    { x: sheetLayout.markers.bl.x, y: sheetLayout.markers.bl.y },
-                    { x: sheetLayout.markers.br.x, y: sheetLayout.markers.br.y }
-                ],
+                markers: allMarkerSpecs(sheetLayout.markers),
                 studentIdBubbles: [], // [digitCol 0..4][numRow 0..9] -> {x, y, r}
                 questionBubbles: {}   // qNum -> [{x, y, r}, {x, y, r}, {x, y, r}, {x, y, r}]
             };
@@ -3134,11 +3259,12 @@ function clearIdRegion() {
             const idRowGap = _sid.rowGap;
             const idRadius = _sid.radius;
 
-            for (let col = 0; col < (sheetLayout.studentId ? 5 : 0); col++) {
+            const _ig = idGeom();
+            for (let col = 0; col < (_ig ? _ig.digits : 0); col++) {
                 const colArr = [];
                 for (let num = 0; num <= 9; num++) {
                     colArr.push({
-                        x: idStartX + col * idColGap,
+                        x: _ig.startX + col * idColGap,
                         y: idStartY + num * idRowGap,
                         r: idRadius
                     });
@@ -3197,7 +3323,7 @@ function clearIdRegion() {
             // 3. Fiducial Markers (4 Solid Black Squares at Corners)
             ctx.fillStyle = '#000000';
             coords.markers.forEach(m => {
-                ctx.fillRect(m.x - sheetLayout.markers.size / 2, m.y - sheetLayout.markers.size / 2, sheetLayout.markers.size, sheetLayout.markers.size);
+                ctx.fillRect(m.x - m.size / 2, m.y - m.size / 2, m.size, m.size);
             });
 
             // 4. Header Title & Exam Info Box
@@ -3241,23 +3367,34 @@ function clearIdRegion() {
             ctx.strokeStyle = '#1e293b';
             ctx.lineWidth = 1.5;
             const _L = sheetLayout.studentId;
-            const _bx0 = _L.startX - 30, _bw = 4 * _L.colGap + 72;
+            const _G = idGeom(), _fid = idDigitString(filledStudentId);
+            const _bx0 = _G.boxX0, _bw = _G.boxW;
             ctx.strokeRect(_bx0, _L.startY - 50, _bw, 9 * _L.rowGap + 66);
             
             ctx.fillStyle = '#1e293b';
             ctx.font = 'bold 12px Prompt, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('รหัสนักเรียน (ฝนให้เต็มวง)', _bx0 + _bw / 2, _L.startY - 32);
+            // ตัวนำหน้ารหัสที่พิมพ์ไว้แล้ว (ฝนเฉพาะตัวเลขหลังตัวนำหน้า): ถ้ามีที่ว่างซ้ายช่องเขียนวางตรงนั้น ไม่งั้นใส่ในหัวข้อ
+            const _chip = _G.prefix && _G.shift >= 30;
+            ctx.fillText(_G.prefix && !_chip ? `รหัส ${_G.prefix}${'#'.repeat(_G.digits)} (ฝนให้เต็มวง)` : 'รหัสนักเรียน (ฝนให้เต็มวง)', _bx0 + _bw / 2, _L.startY - 32, _bw - 8);
+            if (_chip) {
+                ctx.save();
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 11px monospace';
+                ctx.fillText(_G.prefix, _bx0 + 5, _L.startY - 13, _G.shift + 14);
+                ctx.restore();
+            }
 
             // Digit Write Boxes
-            for (let col = 0; col < 5; col++) {
-                const bx = _L.startX + col * _L.colGap - 11;
+            for (let col = 0; col < _G.digits; col++) {
+                const bx = _G.startX + col * _L.colGap - 11;
                 ctx.strokeStyle = '#64748b';
                 ctx.lineWidth = 1;
                 ctx.strokeRect(bx, _L.startY - 26, 22, 16);
-                if (filledStudentId && filledStudentId[col]) {
+                if (_fid && _fid[col]) {
                     ctx.font = 'bold 12px Inter, sans-serif';
-                    ctx.fillText(filledStudentId[col], bx + 11, _L.startY - 14);
+                    ctx.fillText(_fid[col], bx + 11, _L.startY - 14);
                 }
             }
 
@@ -3267,10 +3404,11 @@ function clearIdRegion() {
             if (hasId) {
             // Student ID Bubbles (0-9)
             ctx.font = '10px Inter, sans-serif';
-            for (let col = 0; col < 5; col++) {
+            const _fid2 = idDigitString(filledStudentId);
+            for (let col = 0; col < coords.studentIdBubbles.length; col++) {
                 for (let num = 0; num <= 9; num++) {
                     const b = coords.studentIdBubbles[col][num];
-                    const isFilled = fillIdBubbles && filledStudentId && filledStudentId[col] === String(num);
+                    const isFilled = fillIdBubbles && _fid2 && _fid2[col] === String(num);
 
                     ctx.beginPath();
                     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
@@ -3376,7 +3514,7 @@ function clearIdRegion() {
             ctx.fillStyle = '#64748b';
             ctx.font = '11px Prompt, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('คำแนะนำ: ใช้ดินสอดำ 2B ฝนให้เต็มวง ห้ามขีดเขียนทับจุดสี่เหลี่ยมสีดำทั้ง 4 มุมกระดาษ', SHEET_W / 2, 1045);
+            ctx.fillText('คำแนะนำ: ใช้ดินสอดำ 2B ฝนให้เต็มวง ห้ามขีดเขียนทับหรือพับจุดสี่เหลี่ยมสีดำทุกจุดบนกระดาษ', SHEET_W / 2, 1045);
         }
 
         function renderAnswerSheetCanvas() {
@@ -3400,7 +3538,8 @@ function clearIdRegion() {
                 targetStudent = appState.students[Math.floor(Math.random() * appState.students.length)];
             }
 
-            const simStudentId = targetStudent ? targetStudent.id : String(Math.floor(10000 + Math.random() * 89999));
+            const _sf = idFormat();
+            const simStudentId = targetStudent ? targetStudent.id : (_sf ? _sf.prefix : '') + String(Math.floor(Math.random() * Math.pow(10, _sf ? _sf.digits : 5))).padStart(_sf ? _sf.digits : 5, '0');
             const simAnswers = {};
 
             // Simulate realistic student answers (~80% correct, ~15% wrong, ~5% blank/double)
@@ -3452,7 +3591,8 @@ function clearIdRegion() {
             if (appState.students.length > 0) {
                 targetStudent = appState.students[Math.floor(Math.random() * appState.students.length)];
             }
-            const simStudentId = targetStudent ? targetStudent.id : String(Math.floor(10000 + Math.random() * 89999));
+            const _sf = idFormat();
+            const simStudentId = targetStudent ? targetStudent.id : (_sf ? _sf.prefix : '') + String(Math.floor(Math.random() * Math.pow(10, _sf ? _sf.digits : 5))).padStart(_sf ? _sf.digits : 5, '0');
             const simAnswers = {};
 
             for (let q = 1; q <= totalQ; q++) {
@@ -3716,7 +3856,7 @@ function clearIdRegion() {
             const _mk = sheetLayout.markers;
             window._idWarp = detectedCorners ? {
                 src: img, k: workCanvas.width / img.width,
-                h: computeHomography([_mk.tl, _mk.tr, _mk.bl, _mk.br], [detectedCorners.tl, detectedCorners.tr, detectedCorners.bl, detectedCorners.br])
+                h: detectedCorners.h || computeHomography([_mk.tl, _mk.tr, _mk.bl, _mk.br], [detectedCorners.tl, detectedCorners.tr, detectedCorners.bl, detectedCorners.br])
             } : null;
 
             if (detectedCorners) {
@@ -3734,10 +3874,14 @@ function clearIdRegion() {
             // If not, the grid is misaligned and answers can't be trusted.
             let alignmentOk = !!detectedCorners;
             if (detectedCorners) {
+                let subBad = 0;
                 getSheetCoordinates(1).markers.forEach(m => {
-                    if (measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, m.x, m.y, sheetLayout.markers.size * 0.35, 120) < 0.85) alignmentOk = false;
-                    // the marker must be surrounded by paper (white ring), otherwise a dark blob was mistaken for a marker
-                    const rIn = sheetLayout.markers.size * 0.95, rOut = sheetLayout.markers.size * 1.35;
+                    if (detectedCorners.keys && !detectedCorners.keys.has(m.key)) return; // จุดที่ไม่เจอ (เช่น กระดาษรุ่นเก่า 4 จุด) ไม่นับ
+                    const dark = measureBubbleDarkness(rectGray, SHEET_W, SHEET_H, m.x, m.y, m.size * 0.35, 120) >= 0.85;
+                    if (!m.main) { if (!dark) subBad++; return; }
+                    if (!dark) alignmentOk = false;
+                    // จุดหลักต้องมีขอบกระดาษขาวล้อมรอบ ไม่ใช่ก้อนดำอื่นที่เข้าใจผิดว่าเป็นจุด
+                    const rIn = m.size * 0.95, rOut = m.size * 1.35;
                     let bright = 0, tot = 0;
                     for (let yy = Math.max(0, Math.floor(m.y - rOut)); yy <= Math.min(SHEET_H - 1, Math.ceil(m.y + rOut)); yy++) {
                         for (let xx = Math.max(0, Math.floor(m.x - rOut)); xx <= Math.min(SHEET_W - 1, Math.ceil(m.x + rOut)); xx++) {
@@ -3748,6 +3892,7 @@ function clearIdRegion() {
                     }
                     if (tot && bright / tot < 0.8) alignmentOk = false;
                 });
+                if (subBad >= 2) alignmentOk = false;
             }
             const thresholdRatio = Number(document.getElementById('threshold-slider').value) / 100;
             const markMin = Math.max(0.08, thresholdRatio * 0.5);
@@ -3769,6 +3914,7 @@ function clearIdRegion() {
                 const clear = ds[top] > markMin && !(second > markMin && second > ds[top] * 0.6);
                 readStudentId += clear ? String(top) : '?';
             }
+            { const _f = idFormat(); if (_f && _f.prefix && coords.studentIdBubbles.length) readStudentId = _f.prefix + readStudentId; }
 
             // B. Read Question Answers & Grade
             let correctCount = 0;
@@ -3860,7 +4006,8 @@ function clearIdRegion() {
             oCtx.strokeStyle = '#10b981';
             oCtx.lineWidth = 3;
             coords.markers.forEach(m => {
-                oCtx.strokeRect(m.x - sheetLayout.markers.size / 2 - 4, m.y - sheetLayout.markers.size / 2 - 4, sheetLayout.markers.size + 8, sheetLayout.markers.size + 8);
+                if (detectedCorners && detectedCorners.keys && !detectedCorners.keys.has(m.key)) return;
+                oCtx.strokeRect(m.x - m.size / 2 - 4, m.y - m.size / 2 - 4, m.size + 8, m.size + 8);
             });
 
             // Draw Question Grading Overlays
@@ -3907,7 +4054,8 @@ function clearIdRegion() {
 
             const statusBadge = document.getElementById('scan-status-badge');
             if (detectedCorners && alignmentOk) {
-                statusBadge.textContent = 'พบจุดมาร์ค 4 มุม ดัดภาพแบบ perspective แล้ว';
+                const _f = detectedCorners.found || { main: 4, sub: 0 }, _e = detectedCorners.expected || { main: 4, sub: 0 };
+                statusBadge.textContent = `พบจุดมาร์ก หลัก ${_f.main}/${_e.main} ย่อย ${_f.sub}/${_e.sub} ดัดภาพแล้ว`;
                 statusBadge.className = 'text-xs bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full font-semibold';
             } else if (detectedCorners) {
                 statusBadge.textContent = 'ดัดภาพแล้วแต่จุดมาร์คไม่ตรงตำแหน่ง: ผลอาจคลาดเคลื่อน ควรถ่ายใหม่';
@@ -3935,7 +4083,7 @@ function clearIdRegion() {
                 subContainer.innerHTML += `
                     <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-1.5">
                         <div class="flex justify-between items-center text-xs">
-                            <span class="font-bold text-slate-800">${escHtml(s.name)}</span>
+                            <span class="font-bold text-slate-800">${s.name}</span>
                             <span class="font-bold text-indigo-600">${s.score} / ${s.maxScore} คะแนน</span>
                         </div>
                         <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
@@ -3975,9 +4123,9 @@ function clearIdRegion() {
                 matchBox.innerHTML = `
                     <div class="flex items-center gap-2 font-semibold">
                         <i data-lucide="user-check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                        <span>${escHtml(stu.name)}</span>
+                        <span>${stu.name}</span>
                     </div>
-                    <span class="bg-white border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-lg font-medium">${escHtml(stu.room || '-')}</span>
+                    <span class="bg-white border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-lg font-medium">${stu.room || '-'}</span>
                 `;
                 if (quickPick) quickPick.value = stu.id;
             } else {
@@ -4169,7 +4317,104 @@ function clearIdRegion() {
                 if (score < bestScore) { bestScore = score; bestCombo = [a, b, c, d]; }
             }
             if (!bestCombo) return null;
-            return { tl: bestCombo[0], tr: bestCombo[1], bl: bestCombo[2], br: bestCombo[3] };
+            return finishMarkerFit(bin, w, h, bestCombo);
+        }
+
+        // หาจุดสี่เหลี่ยมทึบที่อยู่โดดเดี่ยวในหน้าต่างที่กำหนด (ใช้หาจุดกลาง/จุดย่อยรอบตำแหน่งที่ทำนายไว้)
+        function squareCandidatesInWindow(bin, w, h, labels, stack, x0, y0, x1, y1, minSide, maxSide) {
+            const out = [];
+            x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+            x1 = Math.min(w, Math.ceil(x1)); y1 = Math.min(h, Math.ceil(y1));
+            for (let y = y0; y < y1; y++) {
+                for (let x = x0; x < x1; x++) {
+                    const idx = y * w + x;
+                    if (bin[idx] !== 1 || labels[idx]) continue;
+                    let sp = 0, cnt = 0, sx = 0, sy = 0, minx = x, maxx = x, miny = y, maxy = y;
+                    stack[sp++] = idx; labels[idx] = 1;
+                    while (sp > 0) {
+                        const cur = stack[--sp];
+                        const cy = (cur / w) | 0, cx = cur - cy * w;
+                        cnt++; sx += cx; sy += cy;
+                        if (cx < minx) minx = cx; if (cx > maxx) maxx = cx;
+                        if (cy < miny) miny = cy; if (cy > maxy) maxy = cy;
+                        if (cx > 0 && bin[cur - 1] === 1 && !labels[cur - 1]) { labels[cur - 1] = 1; stack[sp++] = cur - 1; }
+                        if (cx < w - 1 && bin[cur + 1] === 1 && !labels[cur + 1]) { labels[cur + 1] = 1; stack[sp++] = cur + 1; }
+                        if (cy > 0 && bin[cur - w] === 1 && !labels[cur - w]) { labels[cur - w] = 1; stack[sp++] = cur - w; }
+                        if (cy < h - 1 && bin[cur + w] === 1 && !labels[cur + w]) { labels[cur + w] = 1; stack[sp++] = cur + w; }
+                    }
+                    const bw = maxx - minx + 1, bh = maxy - miny + 1;
+                    if (minx <= 1 || miny <= 1 || maxx >= w - 2 || maxy >= h - 2) continue;
+                    if (bw < minSide || bh < minSide || bw > maxSide || bh > maxSide) continue;
+                    const aspect = bw / bh;
+                    if (aspect < 0.6 || aspect > 1.67) continue;
+                    if (cnt / (bw * bh) < 0.6) continue;
+                    const side = Math.max(bw, bh);
+                    const mg = Math.max(3, Math.round(side * 0.5));
+                    const ex0 = Math.max(0, minx - mg), ex1 = Math.min(w - 1, maxx + mg);
+                    const ey0 = Math.max(0, miny - mg), ey1 = Math.min(h - 1, maxy + mg);
+                    let ones = 0, tot = 0;
+                    for (let yy = ey0; yy <= ey1; yy++) for (let xx = ex0; xx <= ex1; xx++) {
+                        if (xx >= minx && xx <= maxx && yy >= miny && yy <= maxy) continue;
+                        tot++; if (bin[yy * w + xx] === 1) ones++;
+                    }
+                    if (tot && ones / tot > 0.08) continue;
+                    out.push({ x: sx / cnt, y: sy / cnt, side: (bw + bh) / 2 });
+                }
+            }
+            return out;
+        }
+
+        // ได้ 4 มุมแล้ว: ทำนายตำแหน่งจุดกลาง (ml/mr) และจุดย่อย แล้วหาจุดจริงในภาพ
+        // จากนั้น fit homography ด้วยทุกจุดที่เจอ (ตัดจุดที่ผิดตำแหน่งทิ้ง) ได้ภาพที่ตรงทั้งแผ่น แม้กระดาษโค้งเล็กน้อย
+        function finishMarkerFit(bin, w, h, combo) {
+            const M = sheetLayout.markers;
+            const [a, b, c, d] = combo;
+            const corners = [['tl', M.tl, a], ['tr', M.tr, b], ['bl', M.bl, c], ['br', M.br, d]];
+            const pairs = corners.map(([key, from, to]) => ({ key, from, to: { x: to.x, y: to.y }, main: true }));
+            const h0 = computeHomography([M.tl, M.tr, M.bl, M.br], [a, b, c, d]);
+            const specs = allMarkerSpecs(M).slice(4);
+            const result = {
+                tl: a, tr: b, bl: c, br: d, h: h0, pairs, keys: new Set(['tl', 'tr', 'bl', 'br']),
+                expected: { main: 4 + (M.ml ? 1 : 0) + (M.mr ? 1 : 0), sub: (M.sub || []).length },
+                found: { main: 4, sub: 0 }, rms: 0
+            };
+            if (!h0 || !specs.length) return result;
+            const obsW = (Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(d.x - c.x, d.y - c.y)) / 2;
+            const expW = ((M.tr.x - M.tl.x) + (M.br.x - M.bl.x)) / 2;
+            const k = obsW / expW; // พิกเซลภาพถ่าย ต่อ 1 หน่วยกระดาษ
+            const labels = new Uint8Array(w * h), stack = new Int32Array(w * h);
+            specs.forEach(s => {
+                const pr = applyH(h0, s.x, s.y);
+                const side = s.size * k, r = Math.max(side * 2.4, 10);
+                const cands = squareCandidatesInWindow(bin, w, h, labels, stack, pr.x - r, pr.y - r, pr.x + r, pr.y + r, Math.max(4, side * 0.5), side * 1.9);
+                let best = null, bd = Infinity;
+                cands.forEach(q => { const dd = Math.hypot(q.x - pr.x, q.y - pr.y); if (dd < bd) { bd = dd; best = q; } });
+                if (best && bd <= r) { pairs.push({ key: s.key, from: { x: s.x, y: s.y }, to: { x: best.x, y: best.y }, main: s.main }); }
+            });
+            // fit ด้วยทุกจุด ตัดจุดเสริมที่คลาดเกินเกณฑ์ทีละจุดจนเหลือชุดที่สอดคล้องกัน (4 มุมไม่ถูกตัด)
+            const subSide = (M.subSize || M.size * 0.6) * k;
+            const thr = Math.max(3, subSide * 0.45);
+            const isCorner = p => p.key === 'tl' || p.key === 'tr' || p.key === 'bl' || p.key === 'br';
+            let use = pairs.slice(), hh = null;
+            for (let it = 0; it < 12; it++) {
+                hh = fitHomography(use.map(p => p.from), use.map(p => p.to));
+                if (!hh) break;
+                let worst = -1, wr = 0;
+                use.forEach((p, i) => {
+                    const q = applyH(hh, p.from.x, p.from.y);
+                    p.err = Math.hypot(q.x - p.to.x, q.y - p.to.y);
+                    if (!isCorner(p) && p.err > wr) { wr = p.err; worst = i; }
+                });
+                if (worst >= 0 && wr > thr) { use.splice(worst, 1); continue; }
+                break;
+            }
+            if (!hh) return result;
+            result.h = hh;
+            result.pairs = use;
+            result.keys = new Set(use.map(p => p.key));
+            result.found = { main: use.filter(p => p.main).length, sub: use.filter(p => !p.main).length };
+            result.rms = Math.sqrt(use.reduce((s, p) => s + (p.err || 0) * (p.err || 0), 0) / use.length) / k; // หน่วยกระดาษ
+            return result;
         }
 
         // Paper brightness near a region (90th percentile of gray) so the mark threshold follows the lighting
@@ -4300,8 +4545,7 @@ function clearIdRegion() {
             appState.results = appState.results.filter(r => r.id !== id);
             appState.pendingResultIds = pendingIds().filter(x => x !== id);
             setTimeout(populateScanQuickPick, 0);
-            markDeleted([id]);
-            cloudDeleteResults([id]).catch(cloudError);
+            cloudCall('deleteResult', { id: id }).catch(cloudError);
             saveToLocalStorage(false);
             updateHeaderSummaries();
             populateResultsRoomFilter();
@@ -4312,8 +4556,7 @@ function clearIdRegion() {
             const mine = setResults();
             if (!mine.length || !confirm(`ลบผลตรวจ ${mine.length} รายการของชุด "${appState.examName}" ใช่หรือไม่?`)) return;
             appState.results = appState.results.filter(r => !mine.includes(r));
-            markDeleted(mine.map(r => r.id));
-            cloudDeleteResults(mine.map(r => r.id)).catch(cloudError);
+            mine.forEach(r => cloudCall('deleteResult', { id: r.id }).catch(cloudError));
             logEvent('ล้างผลตรวจทั้งชุด', `${mine.length} รายการ`);
             { const _gone = new Set(mine.map(r => r.id)); appState.pendingResultIds = pendingIds().filter(x => !_gone.has(x)); }
             setTimeout(populateScanQuickPick, 0);
@@ -4367,7 +4610,7 @@ function clearIdRegion() {
 
             roomSel.innerHTML = '<option value="">ทุกห้องเรียน</option>';
             Array.from(rooms).sort().forEach(rm => {
-                roomSel.innerHTML += `<option value="${escHtml(rm)}">${escHtml(rm)}</option>`;
+                roomSel.innerHTML += `<option value="${rm}">${rm}</option>`;
             });
             if (prevVal && rooms.has(prevVal)) {
                 roomSel.value = prevVal;
@@ -4387,7 +4630,7 @@ function clearIdRegion() {
                 <th class="py-3 px-4 text-center">ห้อง</th>
             `;
             appState.subjects.forEach(sub => {
-                headHtml += `<th class="py-3 px-4 text-center">${escHtml(sub.name)}</th>`;
+                headHtml += `<th class="py-3 px-4 text-center">${sub.name}</th>`;
             });
             headHtml += `
                 <th class="py-3 px-4 text-center">คะแนนรวม</th>
@@ -4427,10 +4670,10 @@ function clearIdRegion() {
                 tr.className = 'hover:bg-slate-50/80 transition-colors';
                 tr.innerHTML = `
                     <td class="py-3 px-4 text-slate-500">${filteredResults.length - index}</td>
-                    <td class="py-3 px-4 font-mono font-bold text-slate-900 tracking-wider">${escHtml(rec.studentId)}</td>
-                    <td class="py-3 px-4 font-medium text-slate-800">${escHtml(displayName)}</td>
+                    <td class="py-3 px-4 font-mono font-bold text-slate-900 tracking-wider">${rec.studentId}</td>
+                    <td class="py-3 px-4 font-medium text-slate-800">${displayName}</td>
                     <td class="py-3 px-4 text-center">
-                        <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${escHtml(displayRoom)}</span>
+                        <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${displayRoom}</span>
                     </td>
                     ${subCells}
                     <td class="py-3 px-4 text-center font-bold text-indigo-600">${rec.totalScore} / ${rec.maxScore}</td>
@@ -4440,7 +4683,7 @@ function clearIdRegion() {
                     </td>
                     <td class="py-3 px-4 text-xs text-slate-600">${escHtml(rec.inspector || '-')}</td>
                     <td class="py-3 px-4 text-right">
-                        <button data-id="${escHtml(rec.id)}" onclick="deleteResultRecord(this.dataset.id)" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors" title="ลบรายการนี้">
+                        <button onclick="deleteResultRecord('${rec.id}')" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors" title="ลบรายการนี้">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
                     </td>
@@ -4463,9 +4706,8 @@ function clearIdRegion() {
                 headers.push(`${sub.name} (คะแนน)`);
             });
             headers.push('คะแนนรวม', 'คะแนนเต็ม', 'ตอบถูก (ข้อ)', 'ตอบผิด (ข้อ)', 'ไม่ฝน/โมฆะ (ข้อ)', 'เวลาที่ตรวจ', 'ผู้ตรวจ');
-            const _q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
 
-            const rows = [headers.map(_q).join(',')];
+            const rows = [headers.join(',')];
 
             const _csvRecs = filteredResultRecords(false);
             if (!_csvRecs.length) { showToast('ไม่มีผลคะแนนตามตัวกรองที่เลือก', 'warning'); return; }
@@ -4476,15 +4718,15 @@ function clearIdRegion() {
 
                 const row = [
                     idx + 1,
-                    _q(rec.studentId),
-                    _q(displayName),
-                    _q(displayRoom)
+                    `"${rec.studentId}"`,
+                    `"${displayName}"`,
+                    `"${displayRoom}"`
                 ];
                 appState.subjects.forEach(sub => {
                     const foundSub = rec.subjectScores.find(s => s.id === sub.id || s.name === sub.name);
                     row.push(foundSub ? foundSub.score : 0);
                 });
-                row.push(rec.totalScore, rec.maxScore, rec.correctCount, rec.wrongCount, rec.invalidCount, _q(rec.timestamp), `"${String(rec.inspector || '-').replace(/"/g, '""')}"`);
+                row.push(rec.totalScore, rec.maxScore, rec.correctCount, rec.wrongCount, rec.invalidCount, `"${rec.timestamp}"`, `"${String(rec.inspector || '-').replace(/"/g, '""')}"`);
                 rows.push(row.join(','));
             });
 
@@ -4497,7 +4739,7 @@ function clearIdRegion() {
             link.href = url;
             link.download = `ผลคะแนน_${appState.examName.replace(/\s+/g, '_')}.csv`;
             link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            URL.revokeObjectURL(url);
 
             showToast('ส่งออกไฟล์ CSV เรียบร้อยแล้ว', 'success');
         }
