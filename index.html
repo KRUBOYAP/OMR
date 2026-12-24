@@ -1875,9 +1875,8 @@ const DEFAULT_LAYOUT = {
     rowGap: 26,
     choiceGap: 26,
     bubbleRadius: 8.2,
-    studentId: { startX: 530, startY: 132, colGap: 32, rowGap: 18, radius: 6.5, digits: 5, prefix: '' },
-    absent: { x: 436, y: 88, r: 8.2 },
-    cancel: { x: 452, y: 274, r: 8.2 },   // กรรมการคุมสอบ กรณียกเลิกกระดาษคำตอบ
+    studentId: { startX: 530, startY: 74, colGap: 32, rowGap: 18, radius: 6.5, digits: 5, prefix: '' },   // กล่องรหัสอยู่บนสุด
+    absent: { x: 678, y: 273, r: 8.2 },   // ช่องขาดสอบ อยู่ใต้กล่องรหัสนักเรียน
     rowYs: null,
     choiceLabels: null,
     studentIdRegion: null,
@@ -2015,7 +2014,7 @@ function validateLayout(input) {
         const si = input.studentId;
         if (!si || typeof si !== 'object') errors.push('studentId ต้องเป็นออบเจ็กต์หรือ null');
         else {
-            const m = [['startX', 520, 640], ['startY', 120, 150], ['colGap', 16, 50], ['rowGap', 12, 24], ['radius', 3, 10]];
+            const m = [['startX', 520, 640], ['startY', 72, 150], ['colGap', 16, 50], ['rowGap', 12, 24], ['radius', 3, 10]];
             m.forEach(([k, a, b]) => { const v = num(si[k], 'studentId.' + k, a, b); if (v !== null) L.studentId[k] = v; });
             const dg = num(si.digits, 'studentId.digits', 1, 7);
             if (dg !== null) { if (!Number.isInteger(dg)) errors.push('studentId.digits ต้องเป็นจำนวนเต็ม'); else L.studentId.digits = dg; }
@@ -2060,10 +2059,13 @@ function validateLayout(input) {
         const D = DEFAULT_LAYOUT.markers, M = L.markers;
         if (M.size === D.size && ['tl', 'tr', 'bl', 'br'].every(k => M[k].x === D[k].x && M[k].y === D[k].y)) L.absent = Object.assign({}, DEFAULT_LAYOUT.absent);
     }
-    if (!errors.length && L.name === 'มาตรฐาน' && !L.cancel && input && input.cancel === undefined && input.markers !== undefined) {
-        const D = DEFAULT_LAYOUT.markers, M = L.markers;
-        if (M.size === D.size && ['tl', 'tr', 'bl', 'br'].every(k => M[k].x === D[k].x && M[k].y === D[k].y)) L.cancel = Object.assign({}, DEFAULT_LAYOUT.cancel);
+    // ย้ายตำแหน่งจากแบบมาตรฐานรุ่นเก่า (รหัสอยู่ล่าง/ช่องขาดสอบอยู่บนหรือข้างชื่อ) -> รหัสอยู่บน ช่องขาดสอบอยู่ใต้
+    if (L.name === 'มาตรฐาน' && L.studentId && L.studentId.startY === 132 && L.absent
+        && ((L.absent.x === 678 && L.absent.y === 41) || (L.absent.x === 436 && L.absent.y === 88))) {
+        L.studentId.startY = DEFAULT_LAYOUT.studentId.startY;
+        L.absent = Object.assign({}, DEFAULT_LAYOUT.absent);
     }
+    if (L.name === 'มาตรฐาน') delete L.cancel;   // แบบมาตรฐานไม่มีช่อง "ยกเลิกกระดาษคำตอบ" แล้ว
     return errors.length ? { ok: false, errors } : { ok: true, layout: L };
 }
 
@@ -3450,19 +3452,9 @@ function clearIdRegion() {
             const coords = getSheetCoordinates(totalQ);
             const resolvedStudent = studentInfo || (filledStudentId ? findStudentById(filledStudentId) : null);
 
-            // ---------- พาเลตต์สี (พื้นที่ใหญ่ใช้สีอ่อน เส้น/ตัวอักษรใช้สีเข้ม เพื่อให้สแกนเนอร์อ่านวงกลมได้เหมือนเดิม) ----------
-            const PAL = [
-                { ink: '#3730a3', mid: '#6366f1', tint: '#eef2ff', chip: '#e0e7ff' },   // คราม
-                { ink: '#0f766e', mid: '#14b8a6', tint: '#ecfdf5', chip: '#ccfbf1' },   // เขียวมิ้นต์
-                { ink: '#b45309', mid: '#f59e0b', tint: '#fffbeb', chip: '#fef3c7' },   // ส้มอำพัน
-                { ink: '#be123c', mid: '#f43f5e', tint: '#fff1f2', chip: '#ffe4e6' },   // ชมพูกุหลาบ
-                { ink: '#0369a1', mid: '#0ea5e9', tint: '#f0f9ff', chip: '#e0f2fe' },   // ฟ้า
-                { ink: '#6d28d9', mid: '#8b5cf6', tint: '#f5f3ff', chip: '#ede9fe' }    // ม่วง
-            ];
-            const NEU = { ink: '#334155', mid: '#64748b', tint: '#f8fafc', chip: '#e2e8f0' };
+            // ---------- โทนสีเดียว: ขาว / ดำ / เทา (อ่านง่าย พิมพ์ขาวดำได้ชัด) ----------
+            const INK = '#111827', TEXT2 = '#374151', MUTED = '#6b7280', LINE = '#9ca3af', TINT = '#f3f4f6', CHIP = '#e5e7eb';
             const subjList = appState.subjects || [];
-            const subjOf = q => subjList.findIndex(s => q >= Number(s.start) && q <= Number(s.end));
-            const colOf = q => { const i = subjOf(q); return i < 0 ? NEU : PAL[i % PAL.length]; };
 
             const rr = (x, y, w, h, r) => {
                 ctx.beginPath();
@@ -3477,7 +3469,7 @@ function clearIdRegion() {
                 if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.setLineDash([]); ctx.stroke(); }
             };
             const tx = (s, x, y, font, align, maxW, color) => {
-                ctx.fillStyle = color || '#0f172a'; ctx.font = font; ctx.textAlign = align || 'left';
+                ctx.fillStyle = color || INK; ctx.font = font; ctx.textAlign = align || 'left';
                 if (maxW) ctx.fillText(s, x, y, maxW); else ctx.fillText(s, x, y);
             };
             const hl = (x1, x2, y, color, lw, dash) => {
@@ -3486,93 +3478,73 @@ function clearIdRegion() {
             };
             const ring = (c, filled, color, lw) => {
                 ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-                ctx.fillStyle = filled ? '#0f172a' : '#ffffff'; ctx.fill();   // ข้างในวงเป็นสีขาวเสมอ
+                ctx.fillStyle = filled ? INK : '#ffffff'; ctx.fill();   // ข้างในวงเป็นสีขาวเสมอ
                 ctx.strokeStyle = color; ctx.lineWidth = lw || 1.5; ctx.setLineDash([]); ctx.stroke();
             };
 
-            // 1. พื้นหลัง + กรอบหน้ากระดาษ + แถบสีบางๆ ด้านบน
+            // 1. พื้นหลัง + กรอบหน้ากระดาษ
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, SHEET_W, SHEET_H);
-            card(20.5, 20.5, SHEET_W - 41, SHEET_H - 41, 14, null, '#c7d2fe', 1.5);
-            { const segW = (SHEET_W - 180) / PAL.length; PAL.forEach((c, i) => { ctx.fillStyle = c.mid; ctx.fillRect(90 + i * segW, 29, segW, 3); }); }
+            card(20.5, 20.5, SHEET_W - 41, SHEET_H - 41, 10, null, LINE, 1);
 
             // 2. จุดมาร์ก (สี่เหลี่ยมดำทึบ ห้ามเปลี่ยนสี/ตำแหน่ง)
             ctx.fillStyle = '#000000';
             coords.markers.forEach(m => { ctx.fillRect(m.x - m.size / 2, m.y - m.size / 2, m.size, m.size); });
 
-            // 3. การ์ดชื่อกระดาษ
-            {
-                const g = ctx.createLinearGradient(85, 54, 300, 112);
-                g.addColorStop(0, '#e0e7ff'); g.addColorStop(1, '#f3e8ff');
-                card(85, 54, 215, 58, 14, g, '#c7d2fe', 1.2);
-                ctx.fillStyle = '#4f46e5'; rr(95, 64, 5, 38, 2.5); ctx.fill();
-                tx('กระดาษคำตอบ', 110, 85, 'bold 23px Prompt, sans-serif', 'left', 180, '#312e81');
-                tx('O M R   A N S W E R   S H E E T', 111, 101, '600 8.5px Prompt, sans-serif', 'left', 180, '#6366f1');
-            }
+            // 3. ชื่อกระดาษ
+            tx('กระดาษคำตอบ', 85, 84, 'bold 26px Prompt, sans-serif', 'left', 215, INK);
+            tx('ANSWER SHEET (OMR)', 86, 100, '600 9px Prompt, sans-serif', 'left', 215, MUTED);
+            hl(85, 300, 109, INK, 1.6);
 
-            // 4. ช่อง "กรรมการคุมสอบ กรณีขาดสอบ"
+            // 4. ช่อง "กรรมการคุมสอบ กรณีขาดสอบ" (อยู่เหนือกล่องรหัสนักเรียน กว้างเท่ากัน)
             if (sheetLayout.absent) {
                 const A = sheetLayout.absent;
-                const abx = A.x - 128, aby = A.y - 34, abw = 128 + A.r + 12, abh = 64;
-                card(abx, aby, abw, abh, 12, '#fffbeb', '#f59e0b', 1.5);
-                tx('กรรมการคุมสอบ', abx + 10, A.y - 20, 'bold 9.5px Prompt, sans-serif', 'left', 100, '#92400e');
-                tx('กรณีขาดสอบ', abx + 10, A.y - 7, 'bold 12px Prompt, sans-serif', 'left', 100, '#78350f');
-                tx('(ใช้ดินสอ 2B เท่านั้น)', abx + 10, A.y + 5, '8px Prompt, sans-serif', 'left', 100, '#92400e');
-                hl(abx + 10, abx + abw - 10, A.y + 16, '#d97706', 0.9, [2, 2]);
-                tx('ลายมือชื่อกรรมการคุมสอบ', abx + abw / 2, A.y + 24.5, '7.5px Prompt, sans-serif', 'center', abw - 14, '#92400e');
-                ring(A, filledAbsent, '#b45309', 1.6);
+                const _AG = sheetLayout.studentId ? idGeom() : null;
+                const abx = _AG ? _AG.boxX0 : A.x - 178, abw = _AG ? _AG.boxW : 200;
+                const aby = A.y - 17, abh = 54;
+                card(abx, aby, abw, abh, 8, '#ffffff', INK, 1.2);
+                tx('กรรมการคุมสอบ  กรณีขาดสอบ', abx + 10, aby + 13, 'bold 11.5px Prompt, sans-serif', 'left', A.x - 14 - (abx + 10), INK);
+                tx('(ใช้ดินสอ 2B เท่านั้น)', abx + 10, aby + 24, '7.5px Prompt, sans-serif', 'left', A.x - 14 - (abx + 10), MUTED);
+                hl(abx + 10, abx + abw - 10, aby + 42, MUTED, 0.9, [2, 2]);
+                tx('ลายมือชื่อกรรมการคุมสอบ', abx + abw / 2, aby + 50, '7px Prompt, sans-serif', 'center', abw - 20, MUTED);
+                ring(A, filledAbsent, INK, 1.6);
             }
 
-            // 5. การ์ดข้อมูลผู้สอบ
+            // 5. ข้อมูลผู้สอบ
             const S = resolvedStudent;
-            const field = (x, y, w, h, label, value, bar, labelColor, mono) => {
-                card(x, y, w, h, 10, '#ffffff', '#d4d9e6', 1);
-                ctx.fillStyle = bar; rr(x + 6, y + 8, 4, h - 16, 2); ctx.fill();
-                tx(label, x + 16, y + 13, '600 8.5px Prompt, sans-serif', 'left', w - 24, labelColor);
-                if (value) tx(String(value), x + 16, y + h - 9, mono ? 'bold 14px monospace' : '600 14px Prompt, sans-serif', 'left', w - 26, '#0f172a');
-                else hl(x + 16, x + w - 12, y + h - 9, '#94a3b8', 0.9, [2, 3]);
+            const field = (x, y, w, h, label, value, mono) => {
+                card(x, y, w, h, 6, '#ffffff', MUTED, 1);
+                tx(label, x + 9, y + 12, '600 8.5px Prompt, sans-serif', 'left', w - 16, MUTED);
+                if (value) tx(String(value), x + 9, y + h - 8, mono ? 'bold 14px monospace' : '600 14px Prompt, sans-serif', 'left', w - 18, INK);
+                else hl(x + 9, x + w - 9, y + h - 8, LINE, 0.9, [2, 3]);
             };
-            field(85, 122, 395, 44, 'ชื่อ - นามสกุล', S ? S.name : '', '#4f46e5', '#4338ca');
-            field(85, 172, 140, 44, 'ชั้น / ห้อง', S ? (S.room || '-') : '', '#14b8a6', '#0f766e');
-            field(231, 172, 76, 44, 'เลขที่', S ? (S.no || '-') : '', '#f59e0b', '#b45309');
-            field(313, 172, 167, 44, 'รหัสนักเรียน', S ? S.id : '', '#8b5cf6', '#6d28d9', true);
-            field(85, 222, 395, 34, 'ชุดข้อสอบ / วิชาที่สอบ', String(appState.examName || ''), '#0ea5e9', '#0369a1');
-            if (sheetLayout.cancel) {
-                const C = sheetLayout.cancel;
-                const cx0 = 85, cy0 = 262, cw = 395, ch = 43;
-                card(cx0, cy0, cw, ch, 10, '#fff1f2', '#f43f5e', 1.4);
-                ctx.fillStyle = '#e11d48'; rr(cx0 + 6, cy0 + 8, 4, ch - 16, 2); ctx.fill();
-                tx('กรรมการคุมสอบ', cx0 + 16, cy0 + 12, 'bold 9px Prompt, sans-serif', 'left', 120, '#9f1239');
-                tx('กรณียกเลิกกระดาษคำตอบ', cx0 + 16, cy0 + 25, 'bold 11.5px Prompt, sans-serif', 'left', 170, '#881337');
-                tx('(ใช้ดินสอ 2B เท่านั้น)', cx0 + 16, cy0 + 36, '7.5px Prompt, sans-serif', 'left', 120, '#9f1239');
-                hl(cx0 + 200, C.x - 24, cy0 + 31, '#e11d48', 0.9, [2, 2]);
-                tx('ลายมือชื่อกรรมการคุมสอบ', (cx0 + 200 + C.x - 24) / 2, cy0 + 40, '7px Prompt, sans-serif', 'center', C.x - 24 - cx0 - 200, '#9f1239');
-                ring(C, filledCancel, '#be123c', 1.6);
-            }
+            field(85, 122, 395, 44, 'ชื่อ - นามสกุล', S ? S.name : '');
+            field(85, 172, 140, 44, 'ชั้น / ห้อง', S ? (S.room || '-') : '');
+            field(231, 172, 76, 44, 'เลขที่', S ? (S.no || '-') : '');
+            field(313, 172, 167, 44, 'รหัสนักเรียน', S ? S.id : '', true);
+            field(85, 222, 395, 38, 'ชุดข้อสอบ / วิชาที่สอบ', String(appState.examName || ''));
 
-            // 6. การ์ดรหัสนักเรียน
+            // 6. รหัสนักเรียน
             const hasId = !!sheetLayout.studentId;
             if (hasId) {
                 const _L = sheetLayout.studentId;
                 const _G = idGeom(), _fid = idDigitString(filledStudentId);
                 const _bx0 = _G.boxX0, _bw = _G.boxW, _by0 = _L.startY - 50, _bh = 9 * _L.rowGap + 66;
-                card(_bx0, _by0, _bw, _bh, 12, '#ffffff', '#6366f1', 1.6);
+                card(_bx0, _by0, _bw, _bh, 8, '#ffffff', INK, 1.4);
                 ctx.save();
-                rr(_bx0, _by0, _bw, _bh, 12); ctx.clip();
-                const hg = ctx.createLinearGradient(_bx0, 0, _bx0 + _bw, 0);
-                hg.addColorStop(0, '#4338ca'); hg.addColorStop(1, '#6d28d9');
-                ctx.fillStyle = hg; ctx.fillRect(_bx0, _by0, _bw, 22);
+                rr(_bx0, _by0, _bw, _bh, 8); ctx.clip();
+                ctx.fillStyle = INK; ctx.fillRect(_bx0, _by0, _bw, 22);
                 ctx.restore();
                 const _chip = _G.prefix && _G.shift >= 30;
                 tx(_G.prefix && !_chip ? `รหัส ${_G.prefix}${'#'.repeat(_G.digits)} · ฝนให้เต็มวง` : 'รหัสนักเรียน · ฝนให้เต็มวง', _bx0 + _bw / 2, _by0 + 15, 'bold 11.5px Prompt, sans-serif', 'center', _bw - 10, '#ffffff');
-                if (_chip) tx(_G.prefix, _bx0 + 5, _L.startY - 13, 'bold 11px monospace', 'left', _G.shift + 14, '#4338ca');
+                if (_chip) tx(_G.prefix, _bx0 + 5, _L.startY - 13, 'bold 11px monospace', 'left', _G.shift + 14, INK);
                 for (let col = 0; col < _G.digits; col++) {
                     const bx = _G.startX + col * _L.colGap - 11;
-                    card(bx, _L.startY - 27, 22, 17, 4, '#ffffff', '#6366f1', 1);
-                    if (_fid && _fid[col]) tx(_fid[col], bx + 11, _L.startY - 14, 'bold 12px Inter, sans-serif', 'center', 0, '#0f172a');
+                    card(bx, _L.startY - 27, 22, 17, 3, '#ffffff', INK, 1);
+                    if (_fid && _fid[col]) tx(_fid[col], bx + 11, _L.startY - 14, 'bold 12px Inter, sans-serif', 'center', 0, INK);
                 }
                 coords.studentIdBubbles.forEach((colB, ci) => {
-                    if (ci % 2 === 0) { ctx.fillStyle = '#eef2ff'; rr(colB[0].x - 12, colB[0].y - 11, 24, colB[9].y - colB[0].y + 22, 8); ctx.fill(); }
+                    if (ci % 2 === 0) { ctx.fillStyle = TINT; rr(colB[0].x - 12, colB[0].y - 11, 24, colB[9].y - colB[0].y + 22, 8); ctx.fill(); }
                 });
                 const _fid2 = idDigitString(filledStudentId);
                 for (let col = 0; col < coords.studentIdBubbles.length; col++) {
@@ -3580,38 +3552,36 @@ function clearIdRegion() {
                         const b = coords.studentIdBubbles[col][num];
                         const isFilled = fillIdBubbles && _fid2 && _fid2[col] === String(num);
                         ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-                        if (isFilled) { ctx.fillStyle = '#1e1b4b'; ctx.fill(); }
+                        if (isFilled) { ctx.fillStyle = INK; ctx.fill(); }
                         else {
                             ctx.fillStyle = '#ffffff'; ctx.fill();
-                            ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.stroke();
-                            tx(String(num), b.x, b.y + 3.5, '10px Inter, sans-serif', 'center', 0, '#818cf8');
+                            ctx.strokeStyle = TEXT2; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.stroke();
+                            tx(String(num), b.x, b.y + 3.5, '10px Inter, sans-serif', 'center', 0, TEXT2);
                         }
                     }
                 }
             }
             if (sheetLayout.studentIdRegion) {
                 const R = sheetLayout.studentIdRegion;
-                card(R.x, R.y, R.w, R.h, 6, '#ffffff', '#6366f1', 1.2);
-                tx('รหัสผู้สมัคร', R.x + 4, R.y + 11, '9px Prompt, sans-serif', 'left', 0, '#4338ca');
-                if (filledStudentId) tx(String(filledStudentId), R.x + R.w / 2, R.y + R.h * 0.78, `bold ${Math.min(22, Math.max(10, R.h * 0.4))}px monospace`, 'center', R.w - 8, '#0f172a');
+                card(R.x, R.y, R.w, R.h, 4, '#ffffff', INK, 1.2);
+                tx('รหัสผู้สมัคร', R.x + 4, R.y + 11, '9px Prompt, sans-serif', 'left', 0, MUTED);
+                if (filledStudentId) tx(String(filledStudentId), R.x + R.w / 2, R.y + R.h * 0.78, `bold ${Math.min(22, Math.max(10, R.h * 0.4))}px monospace`, 'center', R.w - 8, INK);
             }
 
-            // 7. หัวข้อกลุ่มข้อสอบ (ส่วนที่ 1, 2, ... คนละสี)
+            // 7. หัวข้อกลุ่มข้อสอบ (ตัวอักษรอย่างเดียว ไม่ใช้สี)
             {
                 const subs = subjList.slice(0, 8);
-                let fs = 9.5;
+                let fs = 10;
                 const lab = subs.map((s, i) => `ส่วนที่ ${i + 1}: ${s.name} (ข้อ ${s.start}–${s.end})`);
                 ctx.font = `bold ${fs}px Prompt, sans-serif`;
-                const widthOf = () => lab.reduce((a2, s) => a2 + ctx.measureText(s).width + 24 + 5, 0);
+                const widthOf = () => lab.reduce((a2, s) => a2 + ctx.measureText(s).width + 16 + 5, 0);
                 while (fs > 7 && widthOf() > SHEET_W - 150) { fs -= 0.5; ctx.font = `bold ${fs}px Prompt, sans-serif`; }
                 let sx = 65;
-                lab.forEach((s, i) => {
-                    const c = PAL[i % PAL.length];
-                    const w = Math.min(ctx.measureText(s).width + 24, SHEET_W - 65 - sx);
+                lab.forEach((s) => {
+                    const w = Math.min(ctx.measureText(s).width + 16, SHEET_W - 65 - sx);
                     if (w < 40) return;
-                    card(sx, 315, w, 17, 8.5, c.chip, c.mid, 1);
-                    ctx.fillStyle = c.mid; ctx.beginPath(); ctx.arc(sx + 9, 323.5, 3, 0, Math.PI * 2); ctx.fill();
-                    tx(s, sx + 16, 326.8, `bold ${fs}px Prompt, sans-serif`, 'left', w - 20, c.ink);
+                    card(sx, 315, w, 17, 4, TINT, LINE, 1);
+                    tx(s, sx + 8, 326.8, `bold ${fs}px Prompt, sans-serif`, 'left', w - 12, INK);
                     sx += w + 5;
                 });
             }
@@ -3628,77 +3598,62 @@ function clearIdRegion() {
             for (let c = 0; c < numCols; c++) {
                 const startX = colPositionsX[c];
                 const _hy = (sheetLayout.rowYs ? sheetLayout.rowYs[0] : sheetLayout.questionStartY) - 31;
-                const pc = colOf(c * perColQ + 1);
-                card(startX - 35, _hy, 35 + colW + 29, 20, 8, pc.chip, null);
-                tx('ข้อ', startX - 20, _hy + 14, 'bold 11px Prompt, sans-serif', 'center', 0, pc.ink);
-                labels.forEach((lbl, idx) => tx(lbl, startX + idx * sheetLayout.choiceGap, _hy + 14, 'bold 11px Prompt, sans-serif', 'center', 0, pc.ink));
+                card(startX - 35, _hy, 35 + colW + 29, 20, 5, CHIP, null);
+                tx('ข้อ', startX - 20, _hy + 14, 'bold 11px Prompt, sans-serif', 'center', 0, INK);
+                labels.forEach((lbl, idx) => tx(lbl, startX + idx * sheetLayout.choiceGap, _hy + 14, 'bold 11px Prompt, sans-serif', 'center', 0, INK));
             }
 
-            // แถบสีอ่อนสลับทุก 5 ข้อ (สีตามวิชา)
-            for (let q = 1; q <= totalQ; q++) {
-                const row = (q - 1) % perColQ;
-                if (Math.floor(row / 5) % 2 === 1) {
-                    const fb = coords.questionBubbles[q][0];
-                    ctx.fillStyle = colOf(q).tint;
-                    rr(fb.x - 36, fb.y - rowStep / 2 + 1, colW + 66, rowStep - 2, 6); ctx.fill();
-                }
-            }
             // เส้นประแบ่งกลุ่มวิชา
-            subjList.forEach((sub, i) => {
+            subjList.forEach((sub) => {
                 const q = Number(sub.start);
                 if (!(q > 1 && q <= totalQ) || (q - 1) % perColQ === 0) return;
                 const fb = coords.questionBubbles[q][0];
-                hl(fb.x - 36, fb.x + colW + 30, fb.y - rowStep / 2, PAL[i % PAL.length].mid, 1, [3, 2]);
+                hl(fb.x - 36, fb.x + colW + 30, fb.y - rowStep / 2, MUTED, 1, [3, 2]);
             });
 
             for (let q = 1; q <= totalQ; q++) {
                 const choices = coords.questionBubbles[q];
                 const firstBubble = choices[0];
-                const pc = colOf(q);
-                tx(`${q}`, firstBubble.x - 16, firstBubble.y + 4, 'bold 11px Inter, sans-serif', 'right', 0, pc.ink);
+                tx(`${q}`, firstBubble.x - 16, firstBubble.y + 4.5, 'bold 12px Inter, sans-serif', 'right', 0, INK);
                 choices.forEach((b, cIdx) => {
                     const filledChoice = filledAnswers ? filledAnswers[q] : undefined;
                     const isFilled = Array.isArray(filledChoice) ? filledChoice.includes(cIdx) : filledChoice === cIdx;
                     ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-                    if (isFilled) { ctx.fillStyle = '#0f172a'; ctx.fill(); }
+                    if (isFilled) { ctx.fillStyle = INK; ctx.fill(); }
                     else {
                         ctx.fillStyle = '#ffffff'; ctx.fill();
-                        ctx.strokeStyle = pc.ink; ctx.lineWidth = 1.2; ctx.setLineDash([]); ctx.stroke();
-                        tx(labels[cIdx], b.x, b.y + 3.5, '10px Prompt, sans-serif', 'center', 0, pc.mid);
+                        ctx.strokeStyle = TEXT2; ctx.lineWidth = 1.2; ctx.setLineDash([]); ctx.stroke();
+                        tx(labels[cIdx], b.x, b.y + 3.8, '10.5px Prompt, sans-serif', 'center', 0, TEXT2);
                     }
                 });
             }
 
-            // 9. ท้ายกระดาษ: ข้อควรระวัง + คำแนะนำ + ตัวอย่างการฝน + แถบข้อความ
-            const fy = 1004;
-            card(78, 1000, 131, 61, 10, '#fff1f2', '#fda4af', 1);
-            tx('ข้อควรระวัง', 143, fy + 6, 'bold 10px Prompt, sans-serif', 'center', 0, '#be123c');
-            ['ห้ามพับ ขีดเขียน หรือทำให้', 'จุดสี่เหลี่ยมสีดำทุกจุด', 'บนกระดาษสกปรก'].forEach((s, i) => tx(s, 143, fy + 19 + i * 11, '8.5px Prompt, sans-serif', 'center', 120, '#881337'));
-            card(249, 1000, 294, 61, 10, '#eef2ff', '#a5b4fc', 1);
-            tx('คำแนะนำ', 396, fy + 6, 'bold 10px Prompt, sans-serif', 'center', 0, '#3730a3');
+            // 9. ท้ายกระดาษ: ข้อควรระวัง + คำแนะนำ + ตัวอย่างการฝน
+            const fy = 1008;
+            card(78, 1004, 131, 61, 6, '#ffffff', MUTED, 1);
+            tx('ข้อควรระวัง', 143, fy + 6, 'bold 10.5px Prompt, sans-serif', 'center', 0, INK);
+            ['ห้ามพับ ขีดเขียน หรือทำให้', 'จุดสี่เหลี่ยมสีดำทุกจุด', 'บนกระดาษสกปรก'].forEach((s, i) => tx(s, 143, fy + 19 + i * 11, '8.5px Prompt, sans-serif', 'center', 120, TEXT2));
+            card(249, 1004, 294, 61, 6, '#ffffff', MUTED, 1);
+            tx('คำแนะนำ', 396, fy + 6, 'bold 10.5px Prompt, sans-serif', 'center', 0, INK);
             ['• ผู้เข้าสอบและกรรมการคุมสอบ ลงลายมือชื่อด้วยปากกา',
              '• ใช้ดินสอดำ 2B เท่านั้น ระบายวงกลมที่ต้องการให้เต็มวง',
              '• ถ้าต้องการแก้ไข ให้ใช้ยางลบลบให้สะอาดก่อน จึงระบายใหม่',
-             '• ห้ามขีดเขียนสิ่งอื่นใดนอกเหนือจากที่ระบุไว้'].forEach((s, i) => tx(s, 258, fy + 19 + i * 11, '8.5px Prompt, sans-serif', 'left', 278, '#1e1b4b'));
-            card(585, 1000, 131, 61, 10, '#ecfdf5', '#6ee7b7', 1);
-            tx('ตัวอย่าง', 650, fy + 6, 'bold 10px Prompt, sans-serif', 'center', 0, '#0f766e');
+             '• ห้ามขีดเขียนสิ่งอื่นใดนอกเหนือจากที่ระบุไว้'].forEach((s, i) => tx(s, 258, fy + 19 + i * 11, '8.5px Prompt, sans-serif', 'left', 278, TEXT2));
+            card(585, 1004, 131, 61, 6, '#ffffff', MUTED, 1);
+            tx('ตัวอย่าง', 650, fy + 6, 'bold 10.5px Prompt, sans-serif', 'center', 0, INK);
             [['full', 'ถูกวิธี'], ['half', 'ผิดวิธี (ฝนไม่เต็ม)'], ['cross', 'ผิดวิธี (ขีดทับ)'], ['tick', 'ผิดวิธี (ติ๊กถูก)']].forEach(([kind, label], i) => {
                 const x = 598, y = fy + 17 + i * 11;
                 ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
-                ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.stroke();
-                ctx.fillStyle = '#0f172a';
+                ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.stroke();
+                ctx.fillStyle = INK;
                 if (kind === 'full') { ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill(); }
                 if (kind === 'half') { ctx.beginPath(); ctx.arc(x, y, 4.5, Math.PI / 2, Math.PI * 1.5); ctx.fill(); }
                 if (kind === 'cross') { ctx.beginPath(); ctx.moveTo(x - 3.2, y - 3.2); ctx.lineTo(x + 3.2, y + 3.2); ctx.moveTo(x + 3.2, y - 3.2); ctx.lineTo(x - 3.2, y + 3.2); ctx.stroke(); }
                 if (kind === 'tick') { ctx.beginPath(); ctx.moveTo(x - 3, y); ctx.lineTo(x - 0.8, y + 2.6); ctx.lineTo(x + 3.6, y - 3.2); ctx.stroke(); }
-                tx(label, x + 9, y + 3, (i === 0 ? 'bold ' : '') + '8.5px Prompt, sans-serif', 'left', 104, i === 0 ? '#047857' : '#134e4a');
+                tx(label, x + 9, y + 3, (i === 0 ? 'bold ' : '') + '8.5px Prompt, sans-serif', 'left', 104, i === 0 ? INK : TEXT2);
             });
-            {
-                const g2 = ctx.createLinearGradient(80, 0, 714, 0);
-                g2.addColorStop(0, '#e0e7ff'); g2.addColorStop(0.5, '#f3e8ff'); g2.addColorStop(1, '#ccfbf1');
-                card(80, 1066, 634, 20, 10, g2, '#818cf8', 1.2);
-                tx('เครื่องจะตรวจข้อมูลตามที่ท่านระบาย  ·  กระดาษคำตอบ หน้า 1', 397, 1080, 'bold 10.5px Prompt, sans-serif', 'center', 610, '#312e81');
-            }
+            card(80, 1069, 634, 18, 5, TINT, LINE, 1);
+            tx('เครื่องจะตรวจข้อมูลตามที่ท่านระบาย  ·  กระดาษคำตอบ หน้า 1', 397, 1081.5, 'bold 10.5px Prompt, sans-serif', 'center', 610, INK);
         }
 
 function renderAnswerSheetCanvas() {
