@@ -56,7 +56,7 @@
     function saveShow(v) { try { localStorage.setItem(MODE_KEY, v ? '1' : '0'); } catch (e) {} }
 
     // แสดงภาพที่มีรอยตรวจ: คืน true = บันทึก, false = ไม่บันทึก (ปิดกล้องระหว่างนี้ = ไม่บันทึก)
-    function preview(s, canSave) {
+    function preview(s, canSave, absent) {
         return new Promise(resolve => {
             const src = document.getElementById('scanner-result-canvas');
             const panel = document.createElement('div');
@@ -82,10 +82,13 @@
             if (canSave) button('#b91c1c', false).textContent = 'ยกเลิก';
             const go = button(canSave ? '#047857' : '#475569', canSave);
             const label = () => { go.textContent = `${canSave ? 'บันทึก' : 'ต่อไป'} (${left})`; };
-            label();
-            timer = setInterval(() => { if (--left <= 0) done(canSave); else label(); }, 1000);
+            if (absent) go.textContent = 'ยืนยันขาดสอบ';
+            else {
+                label();
+                timer = setInterval(() => { if (--left <= 0) done(canSave); else label(); }, 1000);
+            }
             // แตะภาพเพื่อหยุดนับเวลา จะได้ดูรอยตรวจได้นานตามต้องการ
-            img.onclick = () => { clearInterval(timer); go.textContent = canSave ? 'บันทึก' : 'ต่อไป'; };
+            if (!absent) img.onclick = () => { clearInterval(timer); go.textContent = canSave ? 'บันทึก' : 'ต่อไป'; };
             s.cancelPreview = () => done(false);
             s.box.querySelector('#auto-stage').appendChild(panel);
         });
@@ -104,11 +107,26 @@
             if (s.show && scan) await preview(s, false);
         };
         if (!scan || scan.lowConfidence) return hold('อ่านภาพไม่ชัด ยกกระดาษออกแล้ววางใหม่');
-        if (scan.absent || scan.cancelled) return hold('มีการฝนขาดสอบ/ยกเลิก: กด "ปิด" แล้วยืนยันเอง');
+        if (scan.cancelled) return hold('มีการฝนยกเลิกกระดาษ: กด "ปิด" แล้วตรวจสอบเอง');
         const stu = findStudentById(id);
         if (!id || id.includes('?') || !canTakeExam(id)) return hold(`รหัส ${id || '-'} อ่านไม่ได้หรือไม่อยู่ในชุดนี้ ยังไม่บันทึก`);
         const name = stu ? stu.name : id;
         if (setResults().some(r => normalizeStudentId(r.studentId) === normalizeStudentId(id))) return hold(`${name} บันทึกไว้แล้ว ไม่บันทึกซ้ำ`);
+        // ฝนช่องขาดสอบ: ถามยืนยันทุกโหมด ก่อนบันทึก
+        if (scan.absent) {
+            beep(false);
+            say(`${name} ฝนช่องขาดสอบ · กด ยืนยันขาดสอบ หรือ ยกเลิก`, '#b91c1c');
+            const ok = await preview(s, true, true);
+            if (session !== s) return;
+            if (!ok) return say(`ไม่ได้บันทึก ${name} · ยกกระดาษออกแล้ววางใหม่เพื่ออ่านอีกครั้ง`, '#b45309');
+            const n = appState.results.length;
+            window.commitAbsentRecords([stu || { id, name: 'ไม่ระบุชื่อในระบบ', room: '-' }], { fromScan: true });
+            if (appState.results.length === n) return hold('บันทึกขาดสอบไม่สำเร็จ กด "ปิด" แล้วตรวจสอบ');
+            s.count++;
+            say(`✓ ${name} บันทึกขาดสอบแล้ว · เปลี่ยนแผ่นได้เลย`, '#047857');
+            s.box.querySelector('#auto-count').textContent = `บันทึกแล้ว ${s.count} แผ่น`;
+            return;
+        }
         if (s.show) {
             beep(true);
             say(`${name}  ${scan.totalScore}/${scan.maxScore} คะแนน · แตะภาพเพื่อหยุดเวลา`, '#3730a3');
