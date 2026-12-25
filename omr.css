@@ -66,3 +66,22 @@
   #scan-page-bar { display: none; }
   body.scan-page > header, body.scan-page .set-admin, #tab-btn-scanner { display: none !important; }
   body.scan-page #scan-page-bar { display: flex; }
+
+  /* ท้ายหน้า */
+  .app-footer { margin-top: auto; padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); text-align: center; font-size: 13px; color: #64748b; border-top: 1px solid #e2e8f0; }
+  /* หน้าตรวจข้อสอบ */
+  body.scan-page { background: #eef1f8; }
+  body.scan-page main { max-width: 1180px; }
+  body.scan-page #scan-page-bar { background: linear-gradient(120deg, #1e1b4b, #4338ca); border-radius: 20px; padding: 16px 20px; gap: 10px; flex-wrap: wrap; box-shadow: 0 10px 24px -12px #312e81; }
+  body.scan-page #scan-page-bar h1 { color: #fff; font-size: 1.35rem; }
+  body.scan-page #scan-page-bar > :not(h1), body.scan-page #scan-page-bar a { background-color: #ffffff; color: #312e81; border-radius: 999px; }
+  body.scan-page #tab-scanner .bg-white.rounded-2xl { border-color: transparent; border-radius: 22px; box-shadow: 0 1px 2px #0f172a0d, 0 12px 32px -18px #0f172a33; }
+  body.scan-page #tab-scanner button { min-height: 40px; border-radius: 12px; transition: transform .12s, filter .12s; }
+  body.scan-page #tab-scanner button:active { transform: scale(.98); }
+  body.scan-page #tab-scanner :is(button, input, select):focus-visible { outline: 3px solid #818cf8; outline-offset: 2px; }
+  body.scan-page #tab-scanner :is(input[type=text], select) { border-radius: 12px; min-height: 40px; }
+  body.scan-page #tab-scanner .bg-slate-900.relative { background: radial-gradient(circle at 50% 35%, #27306b, #0b1024); border: 0; border-radius: 18px; }
+  body.scan-page #btn-save-scan { min-height: 52px; font-size: 1rem; border-radius: 16px; }
+  body.scan-page :is(#stat-correct-count, #stat-wrong-count, #stat-invalid-count) { font-size: 1.75rem; }
+  @media (prefers-reduced-motion: reduce) { body.scan-page #tab-scanner button { transition: none; } }
+  @media (max-width: 640px) { body.scan-page main select[onchange*="switchSet"] { flex: 1 1 100%; width: 100%; max-width: none; } }
