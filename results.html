@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ผลคะแนน · Smart OMR Grader</title>
+    <link rel="icon" type="image/x-icon" href="https://lh3.googleusercontent.com/d/1FXtb808QL77az0t8hOsrnqjQQKrJKRvD">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest" defer></script>
+    <link rel="stylesheet" href="omr.css?v=20261225">
+</head>
+<body data-page="results" class="min-h-screen flex flex-col">
+
+    <div id="batch-print-area"></div>
+
+    <div id="idregion-modal" class="fixed inset-0 z-[100] hidden bg-slate-900/60 items-center justify-center p-3 no-print">
+        <div class="bg-white rounded-2xl p-4 max-w-3xl w-full max-h-[94vh] overflow-auto space-y-3 shadow-xl">
+            <div>
+                <h3 class="text-base font-bold text-slate-800">ลากกรอบครอบรหัสผู้สมัครบนภาพกระดาษ</h3>
+                <p class="text-xs text-slate-500">ลากบนภาพเพื่อเลือกพื้นที่ที่เขียน/พิมพ์รหัส (ไม่ต้องครอบคำว่า "รหัสผู้สมัคร") ระบบจะจำพื้นที่นี้ไว้ในรูปแบบกระดาษ</p>
+            </div>
+            <div class="overflow-auto border border-slate-200 rounded-xl bg-slate-100">
+                <canvas id="idregion-canvas" style="touch-action:none;max-width:100%;cursor:crosshair;display:block"></canvas>
+            </div>
+            <div class="flex flex-wrap gap-2 justify-end">
+                <button onclick="clearIdRegion()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-xl">ปิดการอ่านรหัสจากมุม</button>
+                <button onclick="closeIdRegionPicker()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-xl">ยกเลิก</button>
+                <button onclick="confirmIdRegion()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-4 py-2 rounded-xl">ใช้พื้นที่นี้</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <!-- Logo & Title -->
+                <div class="flex items-center gap-3">
+                    <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                        <i data-lucide="scan-line" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">SmartOMR <span class="text-indigo-600">Pro</span></h1>
+                        <p class="text-xs text-slate-500 hidden sm:block">ระบบตรวจข้อสอบปรนัยแยกวิชาอัจฉริยะ</p>
+                    </div>
+                </div>
+
+                <!-- Exam Summary Pill -->
+                <div class="flex items-center gap-2 sm:gap-4 bg-slate-50 px-3 py-1.5 rounded-full border border-slate-200 text-xs sm:text-sm">
+                    <span class="font-medium text-slate-700 truncate max-w-[120px] sm:max-w-[200px]" id="header-exam-name">สอบกลางภาค 1/2569</span>
+                    <span class="text-slate-300">|</span>
+                    <span class="text-indigo-600 font-semibold"><span id="header-total-q">30</span> ข้อ</span>
+                    <span class="text-slate-300 hidden sm:inline">|</span>
+                    <span class="text-emerald-600 font-semibold hidden sm:inline"><span id="header-total-score">30</span> คะแนน</span>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="flex space-x-1 sm:space-x-4 overflow-x-auto no-scrollbar pb-0 -mb-px scroll-smooth" aria-label="Tabs">
+                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-indigo-600 text-indigo-600">
+                    <i data-lucide="settings-2" class="w-4 h-4"></i>
+                    <span>1. ตั้งค่าวิชาและเฉลย</span>
+                </button>
+                <button onclick="switchTab('students')" id="tab-btn-students" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="users" class="w-4 h-4"></i>
+                    <span>2. รายชื่อนักเรียน</span>
+                    <span id="badge-students-count" class="ml-1 bg-slate-100 text-slate-700 py-0.5 px-2 rounded-full text-xs font-semibold">0</span>
+                </button>
+                <button onclick="switchTab('sheet')" id="tab-btn-sheet" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>3. กระดาษคำตอบ</span>
+                </button>
+                <button onclick="switchTab('scanner')" id="tab-btn-scanner" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                    <span>4. ตรวจข้อสอบ (OMR)</span>
+                </button>
+                <button onclick="switchTab('results')" id="tab-btn-results" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                    <span>5. สรุปผลและส่งออก</span>
+                    <span id="badge-results-count" class="ml-1 bg-indigo-100 text-indigo-700 py-0.5 px-2 rounded-full text-xs font-semibold">0</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ===================================================================== -->
+        <!-- TAB 1: EXAM & SUBJECTS SETUP                                          -->
+        <!-- ===================================================================== -->
+        <div id="scan-page-bar" class="items-center justify-between mb-3">
+            <h1 class="text-lg font-bold text-slate-800">ตรวจข้อสอบ</h1>
+            <a href="setup.html" class="text-sm bg-white border border-slate-300 text-slate-700 font-medium rounded-xl px-4 py-2">⚙️ ตั้งค่า</a>
+        </div>
+        <a href="index.html" class="set-admin block text-center bg-emerald-600 text-white font-bold rounded-2xl py-3 mb-3">← กลับหน้าตรวจข้อสอบ</a>
+        <div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-2xl p-3 mb-4">
+<label class="inline-flex items-center bg-emerald-600 text-white text-xs font-medium px-3 py-2 rounded-xl cursor-pointer">อ่านจากกระดาษภายนอก (PDF/รูป)<input type="file" accept=".pdf,application/pdf,image/*" class="hidden" onchange="handleSheetTemplate(event)"></label>
+            <label for="set-select" class="text-sm font-bold text-slate-700">ชุดข้อสอบ</label>
+            <select id="set-select" onchange="switchSet(this.value)" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+            <button type="button" onclick="addSet(false)" class="set-admin text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl">ชุดใหม่</button>
+            <button type="button" onclick="addSet(true)" class="set-admin text-xs bg-slate-100 text-slate-700 px-3 py-2 rounded-xl">ทำสำเนา</button>
+            <button type="button" onclick="deleteSet()" class="set-admin text-xs text-rose-600 px-2 py-2">ลบชุด</button>
+        </div>
+
+        <section id="tab-results" class="tab-content space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="table" class="w-5 h-5 text-indigo-600"></i>
+                            ตารางสรุปผลคะแนนนักเรียนทั้งหมด
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">ชุดข้อสอบ: <span id="results-exam-title" class="font-semibold text-slate-700">สอบกลางภาค 1/2569</span></p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <span id="results-refresh-status" class="text-[11px] text-slate-400">รีเฟรชอัตโนมัติทุก 10 วินาที</span>
+                        <button onclick="refreshResultsNow(true)" id="btn-refresh-results" class="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i> <span id="btn-refresh-results-label">รีเฟรช</span>
+                        </button>
+                        <button id="attendance-btn" onclick="toggleAttendance()" class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                            <i data-lucide="user-x" class="w-4 h-4"></i> เช็คขาดสอบ <span id="attendance-badge" class="hidden text-[11px] font-bold bg-amber-600 text-white rounded-full px-1.5 py-0.5"></span>
+                        </button>
+                        <button onclick="toggleAuditLog()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                            <i data-lucide="history" class="w-4 h-4"></i> ประวัติการตรวจ (Log)
+                        </button>
+                        <button onclick="clearAllResults()" class="inline-flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i> ล้างประวัติทั้งหมด
+                        </button>
+                        <button onclick="exportResultsCSV()" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-xl transition-colors shadow-sm">
+                            <i data-lucide="download" class="w-4 h-4"></i> ส่งออกไฟล์ CSV (Excel)
+                        </button>
+                        <button onclick="exportPublicSheet()" id="btn-export-public" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-4 py-2 rounded-xl transition-colors shadow-sm">
+                            <i data-lucide="share-2" class="w-4 h-4"></i> ส่งออกเป็น Google Sheets (สาธารณะ)
+                        </button>
+                    </div>
+                </div>
+
+                <div id="attendance-box" class="hidden mt-4 border border-amber-200 rounded-xl overflow-hidden">
+                    <div class="bg-amber-50 px-3 py-2.5 border-b border-amber-200 space-y-2">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="font-semibold text-amber-900">เช็คขาดสอบ ชุดข้อสอบที่เลือก</span>
+                            <span id="att-chips" class="flex flex-wrap gap-1.5"></span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+                            <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                                <input type="checkbox" id="att-hide-other" checked onchange="renderAttendance()" class="rounded border-slate-300 text-amber-600">
+                                ไม่นับคนที่ตรวจชุดข้อสอบอื่นไปแล้ว
+                            </label>
+                            <span>ใช้ตัวกรองห้องด้านบนร่วมกัน</span>
+                            <button onclick="markAllPendingAbsent()" class="ml-auto bg-amber-600 hover:bg-amber-700 text-white font-medium px-3 py-1.5 rounded-lg">บันทึกขาดสอบทั้งหมดที่ยังไม่ได้ตรวจ</button>
+                            <button onclick="exportAttendanceCSV()" class="text-indigo-600 hover:text-indigo-800 font-medium">ส่งออก CSV</button>
+                        </div>
+                    </div>
+                    <div class="max-h-80 overflow-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-white sticky top-0 text-slate-500"><tr><th class="py-2 px-3">รหัส</th><th class="py-2 px-3">ชื่อ</th><th class="py-2 px-3">ห้อง</th><th class="py-2 px-3">สถานะ</th><th class="py-2 px-3 text-right">จัดการ</th></tr></thead>
+                            <tbody id="att-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                    <p id="att-note" class="px-3 py-2 text-[11px] text-slate-500 border-t border-slate-100"></p>
+                </div>
+
+                <div id="audit-log-box" class="hidden mt-4 border border-slate-200 rounded-xl overflow-hidden">
+                    <div class="flex items-center justify-between bg-slate-50 px-3 py-2 border-b border-slate-200">
+                        <span class="text-xs font-semibold text-slate-700">ประวัติการใช้งานของชุดข้อสอบที่เลือก (<span id="audit-log-count">0</span> รายการ)</span>
+                        <button onclick="exportAuditCSV()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">ส่งออก CSV</button>
+                    </div>
+                    <div class="max-h-72 overflow-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-white sticky top-0 text-slate-500"><tr><th class="py-2 px-3">เวลา</th><th class="py-2 px-3">ผู้ตรวจ</th><th class="py-2 px-3">การกระทำ</th><th class="py-2 px-3">รายละเอียด</th></tr></thead>
+                            <tbody id="audit-log-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="public-export-box" class="hidden mt-4 bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900"></div>
+
+                <!-- Filter & Search Bar for Results -->
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <div class="relative">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="filter-results-search" oninput="renderResultsTable()" placeholder="ค้นหารหัส ชื่อนักเรียน หรือผู้ตรวจ..."
+                                class="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 w-52">
+                        </div>
+                        <select id="filter-results-room" onchange="renderResultsTable()"
+                            class="text-xs bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">ทุกห้องเรียน</option>
+                        </select>
+                        <select id="filter-results-inspector" onchange="renderResultsTable(); if(!document.getElementById('audit-log-box').classList.contains('hidden')) renderAuditLog();"
+                            class="text-xs bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">ผู้ตรวจทุกคน</option>
+                        </select>
+                    </div>
+                    <div class="text-xs text-slate-500">
+                        แสดง <span id="results-filtered-count" class="font-bold text-slate-700">0</span> รายการ
+                    </div>
+                </div>
+
+                <!-- Results Table -->
+                <div class="mt-4 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr id="results-table-head" class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                                <!-- Dynamic headers injected via JS -->
+                            </tr>
+                        </thead>
+                        <tbody id="results-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Dynamic rows injected via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="results-empty-state" class="text-center py-12 space-y-3">
+                    <div class="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto text-slate-400">
+                        <i data-lucide="clipboard-list" class="w-7 h-7"></i>
+                    </div>
+                    <p class="text-sm font-medium text-slate-600">ยังไม่มีข้อมูลคะแนนที่บันทึกไว้</p>
+                    <p class="text-xs text-slate-400">ไปที่แท็บ "4. ตรวจข้อสอบ (OMR)" เพื่อสแกนและบันทึกคะแนนนักเรียน</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Application Logic -->
+    <script src="omr-app.js?v=20261225"></script>
+
+</body>
+</html>

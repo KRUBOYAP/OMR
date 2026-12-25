@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>กระดาษคำตอบ · Smart OMR Grader</title>
+    <link rel="icon" type="image/x-icon" href="https://lh3.googleusercontent.com/d/1FXtb808QL77az0t8hOsrnqjQQKrJKRvD">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest" defer></script>
+    <link rel="stylesheet" href="omr.css?v=20261225">
+</head>
+<body data-page="sheet" class="min-h-screen flex flex-col">
+
+    <div id="batch-print-area"></div>
+
+    <div id="idregion-modal" class="fixed inset-0 z-[100] hidden bg-slate-900/60 items-center justify-center p-3 no-print">
+        <div class="bg-white rounded-2xl p-4 max-w-3xl w-full max-h-[94vh] overflow-auto space-y-3 shadow-xl">
+            <div>
+                <h3 class="text-base font-bold text-slate-800">ลากกรอบครอบรหัสผู้สมัครบนภาพกระดาษ</h3>
+                <p class="text-xs text-slate-500">ลากบนภาพเพื่อเลือกพื้นที่ที่เขียน/พิมพ์รหัส (ไม่ต้องครอบคำว่า "รหัสผู้สมัคร") ระบบจะจำพื้นที่นี้ไว้ในรูปแบบกระดาษ</p>
+            </div>
+            <div class="overflow-auto border border-slate-200 rounded-xl bg-slate-100">
+                <canvas id="idregion-canvas" style="touch-action:none;max-width:100%;cursor:crosshair;display:block"></canvas>
+            </div>
+            <div class="flex flex-wrap gap-2 justify-end">
+                <button onclick="clearIdRegion()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-xl">ปิดการอ่านรหัสจากมุม</button>
+                <button onclick="closeIdRegionPicker()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-xl">ยกเลิก</button>
+                <button onclick="confirmIdRegion()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-4 py-2 rounded-xl">ใช้พื้นที่นี้</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <!-- Logo & Title -->
+                <div class="flex items-center gap-3">
+                    <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                        <i data-lucide="scan-line" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">SmartOMR <span class="text-indigo-600">Pro</span></h1>
+                        <p class="text-xs text-slate-500 hidden sm:block">ระบบตรวจข้อสอบปรนัยแยกวิชาอัจฉริยะ</p>
+                    </div>
+                </div>
+
+                <!-- Exam Summary Pill -->
+                <div class="flex items-center gap-2 sm:gap-4 bg-slate-50 px-3 py-1.5 rounded-full border border-slate-200 text-xs sm:text-sm">
+                    <span class="font-medium text-slate-700 truncate max-w-[120px] sm:max-w-[200px]" id="header-exam-name">สอบกลางภาค 1/2569</span>
+                    <span class="text-slate-300">|</span>
+                    <span class="text-indigo-600 font-semibold"><span id="header-total-q">30</span> ข้อ</span>
+                    <span class="text-slate-300 hidden sm:inline">|</span>
+                    <span class="text-emerald-600 font-semibold hidden sm:inline"><span id="header-total-score">30</span> คะแนน</span>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="flex space-x-1 sm:space-x-4 overflow-x-auto no-scrollbar pb-0 -mb-px scroll-smooth" aria-label="Tabs">
+                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-indigo-600 text-indigo-600">
+                    <i data-lucide="settings-2" class="w-4 h-4"></i>
+                    <span>1. ตั้งค่าวิชาและเฉลย</span>
+                </button>
+                <button onclick="switchTab('students')" id="tab-btn-students" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="users" class="w-4 h-4"></i>
+                    <span>2. รายชื่อนักเรียน</span>
+                    <span id="badge-students-count" class="ml-1 bg-slate-100 text-slate-700 py-0.5 px-2 rounded-full text-xs font-semibold">0</span>
+                </button>
+                <button onclick="switchTab('sheet')" id="tab-btn-sheet" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>3. กระดาษคำตอบ</span>
+                </button>
+                <button onclick="switchTab('scanner')" id="tab-btn-scanner" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                    <span>4. ตรวจข้อสอบ (OMR)</span>
+                </button>
+                <button onclick="switchTab('results')" id="tab-btn-results" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                    <span>5. สรุปผลและส่งออก</span>
+                    <span id="badge-results-count" class="ml-1 bg-indigo-100 text-indigo-700 py-0.5 px-2 rounded-full text-xs font-semibold">0</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ===================================================================== -->
+        <!-- TAB 1: EXAM & SUBJECTS SETUP                                          -->
+        <!-- ===================================================================== -->
+        <div id="scan-page-bar" class="items-center justify-between mb-3">
+            <h1 class="text-lg font-bold text-slate-800">ตรวจข้อสอบ</h1>
+            <a href="setup.html" class="text-sm bg-white border border-slate-300 text-slate-700 font-medium rounded-xl px-4 py-2">⚙️ ตั้งค่า</a>
+        </div>
+        <a href="index.html" class="set-admin block text-center bg-emerald-600 text-white font-bold rounded-2xl py-3 mb-3">← กลับหน้าตรวจข้อสอบ</a>
+        <div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-2xl p-3 mb-4">
+<label class="inline-flex items-center bg-emerald-600 text-white text-xs font-medium px-3 py-2 rounded-xl cursor-pointer">อ่านจากกระดาษภายนอก (PDF/รูป)<input type="file" accept=".pdf,application/pdf,image/*" class="hidden" onchange="handleSheetTemplate(event)"></label>
+            <label for="set-select" class="text-sm font-bold text-slate-700">ชุดข้อสอบ</label>
+            <select id="set-select" onchange="switchSet(this.value)" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+            <button type="button" onclick="addSet(false)" class="set-admin text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl">ชุดใหม่</button>
+            <button type="button" onclick="addSet(true)" class="set-admin text-xs bg-slate-100 text-slate-700 px-3 py-2 rounded-xl">ทำสำเนา</button>
+            <button type="button" onclick="deleteSet()" class="set-admin text-xs text-rose-600 px-2 py-2">ลบชุด</button>
+        </div>
+
+        <section id="tab-sheet" class="tab-content space-y-6">
+            <!-- Control Bar -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
+                <div class="flex items-start gap-3">
+                    <div class="bg-indigo-50 p-2 rounded-xl text-indigo-600">
+                        <i data-lucide="printer" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800">กระดาษคำตอบมาตรฐาน OMR (ขนาด A4)</h2>
+                        <p class="text-xs text-slate-500">สร้างอัตโนมัติตามจำนวนข้อ (<span id="sheet-info-q">30</span> ข้อ) พร้อมจุดมาร์ค 4 มุมสำหรับระบบตรวจจับภาพ</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-end">
+                    <!-- Student Selector for Personalized Sheet / Simulation -->
+                    <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                        <i data-lucide="user" class="w-4 h-4 text-indigo-600"></i>
+                        <span class="text-xs font-medium text-slate-600 whitespace-nowrap">ระบุนักเรียน:</span>
+                        <select id="sheet-student-selector" onchange="renderAnswerSheetCanvas()"
+                            class="text-xs font-medium text-slate-800 bg-transparent focus:outline-none max-w-[200px]">
+                            <option value="">-- กระดาษเปล่าทั่วไป (ไม่ระบุชื่อ) --</option>
+                        </select>
+                    </div>
+
+                    <button onclick="downloadSimulatedSheet()" class="inline-flex items-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl transition-colors">
+                        <i data-lucide="wand-2" class="w-4 h-4 text-amber-600"></i>
+                        <span>ดาวน์โหลดภาพที่ "ฝนแล้ว" (ทดสอบ)</span>
+                    </button>
+                    <button onclick="window.print()" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>สั่งพิมพ์ / บันทึก PDF</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sheet Layout (upload JSON) -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 no-print">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="bg-amber-50 p-2 rounded-xl text-amber-600">
+                            <i data-lucide="layout-template" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-base font-bold text-slate-800">รูปแบบกระดาษคำตอบ (ไฟล์ตั้งค่า JSON)</h2>
+                            <p class="text-xs text-slate-500">ตอนนี้ใช้: <b id="layout-name" class="text-slate-700">มาตรฐาน</b> · <span id="layout-summary"></span></p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shadow-sm cursor-pointer">
+                            <i data-lucide="file-up" class="w-4 h-4"></i><span>อัปโหลดไฟล์รูปแบบ</span>
+                            <input type="file" accept=".json,application/json,.txt" class="hidden" onchange="handleLayoutFile(event)">
+                        </label>
+                        <button onclick="downloadLayoutFile()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2.5 rounded-xl transition-colors">
+                            <i data-lucide="download" class="w-4 h-4"></i> ดาวน์โหลดไฟล์ปัจจุบัน
+                        </button>
+                        <button onclick="resetLayout()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2.5 rounded-xl transition-colors">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i> ใช้แบบมาตรฐาน
+                        </button>
+                    </div>
+                </div>
+                <p class="text-[11px] text-slate-400">กระดาษที่พิมพ์ด้วยรูปแบบเก่าจะอ่านด้วยรูปแบบใหม่ไม่ได้ ควรพิมพ์ใหม่ทุกครั้งที่เปลี่ยนรูปแบบ · แก้ไฟล์ที่ดาวน์โหลดแล้วอัปโหลดกลับได้ (ใส่เฉพาะค่าที่ต้องการเปลี่ยนก็ได้)</p>
+            </div>
+
+            <!-- หัวกระดาษและพื้นหลัง -->
+            <div id="sheet-style-card" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm no-print space-y-3">
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-800">หัวกระดาษและพื้นหลัง</h2>
+                    <button onclick="resetSheetStyle()" class="text-xs text-slate-500 hover:text-rose-600 underline">คืนค่าเริ่มต้น</button>
+                </div>
+                <div class="grid sm:grid-cols-3 gap-3">
+                    <label class="text-xs text-slate-600">บรรทัดบน (เช่น ชื่อโครงการ)
+                        <input id="ss-project" maxlength="60" oninput="onSheetStyleChange()" placeholder="โครงการ PRE-KBS 2570" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                    <label class="text-xs text-slate-600">ชื่อกระดาษ
+                        <input id="ss-title" maxlength="40" oninput="onSheetStyleChange()" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                    <label class="text-xs text-slate-600">บรรทัดล่าง (เช่น ชื่อโรงเรียน)
+                        <input id="ss-subtitle" maxlength="70" oninput="onSheetStyleChange()" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                </div>
+                <div class="grid sm:grid-cols-3 gap-3">
+                    <label class="text-xs text-slate-600">ข้อความเพิ่มเติมใต้ชื่อ (เช่น ปีการศึกษา / วันที่สอบ)
+                        <input id="ss-extra" maxlength="90" oninput="onSheetStyleChange()" placeholder="สอบกลางภาค ปีการศึกษา 2569" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                    <label class="text-xs text-slate-600">ข้อความแถบล่างสุดของกระดาษ
+                        <input id="ss-footer" maxlength="90" oninput="onSheetStyleChange()" placeholder="เครื่องจะตรวจข้อมูลตามที่ท่านระบาย · กระดาษคำตอบ หน้า 1" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+                    <div class="grid grid-cols-2 gap-3 items-end">
+                        <label class="text-xs text-slate-600">ขนาดชื่อกระดาษ <span id="ss-tsize-val" class="font-mono"></span>
+                            <input id="ss-tsize" type="range" min="14" max="40" step="1" oninput="onSheetStyleChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                        <label class="text-xs text-slate-600">จัดตำแหน่งข้อความ
+                            <select id="ss-align" onchange="onSheetStyleChange()" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-2 py-2">
+                                <option value="auto">อัตโนมัติ</option><option value="left">ชิดซ้าย</option><option value="center">กึ่งกลาง</option><option value="right">ชิดขวา</option>
+                            </select></label>
+                    </div>
+                </div>
+                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                    <input id="ss-overtext" type="checkbox" onchange="onSheetStyleChange()" class="rounded border-slate-300 text-indigo-600">
+                    แสดงข้อความหัวกระดาษ (ชื่อโครงการ/ชื่อกระดาษ/ข้อความด้านบน) ทับภาพแบนเนอร์บนที่อัปโหลด
+                </label>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600">
+                    <span class="flex items-center gap-1.5">โลโก้
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('logo', this)"></label>
+                        <button onclick="removeSheetArt('logo')" id="ss-rm-logo" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                    <span class="flex items-center gap-1.5">ภาพหัวกระดาษ (ใช้แทนข้อความ)
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('banner', this)"></label>
+                        <button onclick="removeSheetArt('banner')" id="ss-rm-banner" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 items-end">
+                    <label class="text-xs text-slate-600 col-span-2 sm:col-span-1">พื้นหลัง
+                        <select id="ss-bg" onchange="onSheetStyleChange()" class="mt-1 block w-full text-sm border border-slate-300 rounded-xl px-3 py-2">
+                            <option value="none">ขาวเรียบ</option><option value="banner">แบนเนอร์หัว-ท้าย (แบบในรูปตัวอย่าง)</option><option value="preset">ลายมุมโค้ง+หกเหลี่ยมจาง ๆ</option><option value="image">รูปภาพเต็มหน้า (จาง)</option>
+                        </select></label>
+                    <label class="text-xs text-slate-600">ความเข้มลาย/รูป <span id="ss-opacity-val" class="font-mono"></span>
+                        <input id="ss-opacity" type="range" min="5" max="60" step="5" oninput="onSheetStyleChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                    <label class="text-xs text-slate-600">สีพื้นกระดาษ
+                        <input id="ss-tint" type="color" oninput="onSheetStyleChange()" class="mt-1 block w-full h-9 border border-slate-300 rounded-xl p-1"></label>
+                    <label class="text-xs text-slate-600">สีหลัก (หัว/ท้าย)
+                        <input id="ss-c1" type="color" oninput="onSheetStyleChange()" class="mt-1 block w-full h-9 border border-slate-300 rounded-xl p-1"></label>
+                    <label class="text-xs text-slate-600">สีเสริม
+                        <input id="ss-c2" type="color" oninput="onSheetStyleChange()" class="mt-1 block w-full h-9 border border-slate-300 rounded-xl p-1"></label>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600">
+                    <span class="flex items-center gap-1.5">ภาพแบนเนอร์บน (เต็มความกว้าง)
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('top', this)"></label>
+                        <button onclick="removeSheetArt('top')" id="ss-rm-top" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                    <span class="flex items-center gap-1.5">ภาพแบนเนอร์ล่าง
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('bottom', this)"></label>
+                        <button onclick="removeSheetArt('bottom')" id="ss-rm-bottom" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                    <span class="flex items-center gap-1.5">ภาพพื้นหลังเต็มหน้า
+                        <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg cursor-pointer">อัปโหลด<input type="file" accept="image/*" class="hidden" onchange="uploadSheetArt('bg', this)"></label>
+                        <button onclick="removeSheetArt('bg')" id="ss-rm-bg" class="text-rose-600 hover:underline hidden">ลบ</button></span>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
+                        <span class="font-semibold text-slate-700">ปรับตำแหน่งและขนาด</span>
+                        <select id="pp-kind" onchange="renderPosControls()" class="text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                            <option value="content">กระดาษคำตอบ (จุดมาร์ก หัวกระดาษ ช่องฝน)</option><option value="bg">ภาพพื้นหลังเต็มหน้า</option><option value="top">ภาพแบนเนอร์บน</option><option value="bottom">ภาพแบนเนอร์ล่าง</option>
+                        </select>
+                        <select id="pp-fit" onchange="onPosChange()" class="text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                            <option value="cover">คลุมเต็มหน้า</option><option value="contain">ย่อให้เห็นทั้งภาพ</option><option value="top">กว้างเต็ม ชิดบน</option><option value="bottom">กว้างเต็ม ชิดล่าง</option>
+                        </select>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none"><input type="checkbox" id="pp-drag" onchange="togglePosDrag()" class="rounded border-slate-300"> ลากบนกระดาษตัวอย่าง</label>
+                        <button onclick="resetPos()" class="text-slate-500 hover:text-rose-600 underline">รีเซ็ตตำแหน่ง</button>
+                    </div>
+                    <div class="grid sm:grid-cols-3 gap-3">
+                        <label class="text-xs text-slate-600">ขนาด <span id="pp-s-val" class="font-mono text-slate-800"></span>
+                            <input id="pp-s" type="range" min="30" max="300" step="1" oninput="onPosChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                        <label class="text-xs text-slate-600">เลื่อนซ้าย-ขวา <span id="pp-x-val" class="font-mono text-slate-800"></span>
+                            <input id="pp-x" type="range" min="-400" max="400" step="1" oninput="onPosChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                        <label class="text-xs text-slate-600">เลื่อนขึ้น-ลง <span id="pp-y-val" class="font-mono text-slate-800"></span>
+                            <input id="pp-y" type="range" min="-600" max="600" step="1" oninput="onPosChange()" class="mt-2 block w-full accent-indigo-600"></label>
+                    </div>
+                    <p id="pp-hint" class="text-[11px] text-slate-400"></p>
+                </div>
+                <p id="ss-note" class="text-[11px] text-slate-400">รูปที่อัปโหลดเก็บในเครื่องนี้เท่านั้น (ไม่ซิงก์ขึ้น Google Sheets) ส่วนข้อความหัวกระดาษซิงก์ตามปกติ · ภาพแบนเนอร์จะถูกทำให้จางตามแถบความเข้ม (ถ้าอัปโหลดแบนเนอร์บน จะไม่วาดข้อความหัวกระดาษทับ) · ควรสแกนทดสอบ 1 แผ่นก่อนพิมพ์ทั้งชุด</p>
+            </div>
+
+            <!-- รูปแบบรหัสนักเรียนบนกระดาษมาตรฐาน -->
+            <div id="id-format-card" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm no-print space-y-2.5">
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-800">รูปแบบรหัสนักเรียนบนกระดาษมาตรฐาน</h2>
+                    <span id="id-format-preview" class="font-mono text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg"></span>
+                </div>
+                <div class="flex flex-wrap items-end gap-3">
+                    <label class="text-xs text-slate-600">ตัวนำหน้ารหัส (พิมพ์ไว้บนกระดาษ)
+                        <input type="text" id="id-format-prefix" maxlength="12" placeholder="เช่น PRE70-" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9-]/g,'')"
+                            class="mt-1 block w-40 font-mono text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </label>
+                    <label class="text-xs text-slate-600">จำนวนหลักตัวเลขที่ต้องฝน
+                        <select id="id-format-digits" class="mt-1 block text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option>
+                        </select>
+                    </label>
+                    <button onclick="applyIdFormat()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl">ใช้รูปแบบนี้</button>
+                    <button onclick="suggestIdFormat()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-4 py-2.5 rounded-xl">ตรวจจากรายชื่อนักเรียน</button>
+                </div>
+                <p id="id-format-note" class="text-xs text-slate-500"></p>
+            </div>
+
+            <!-- Batch Print -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
+                <div class="flex items-start gap-3">
+                    <div class="bg-emerald-50 p-2 rounded-xl text-emerald-600">
+                        <i data-lucide="files" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800">พิมพ์กระดาษคำตอบเป็นชุด (ระบุชื่อทุกคน)</h2>
+                        <p class="text-xs text-slate-500">เรียงตามห้อง แล้วเรียงตามเลขที่ · <span id="batch-info">0 แผ่น</span></p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-end">
+                    <select id="batch-room" onchange="updateBatchInfo()" class="text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
+                        <option value="__all__">ทั้งหมด</option>
+                    </select>
+                    <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                        <input type="checkbox" id="batch-fill-id" checked class="accent-indigo-600"> ฝนรหัสนักเรียนให้แล้ว
+                    </label>
+                    <button onclick="printBatchSheets()" id="btn-batch-print" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>พิมพ์ชุด / บันทึก PDF</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Zoom bar -->
+            <div class="no-print flex flex-wrap items-center gap-2 text-xs text-slate-600 bg-white rounded-2xl border border-slate-200 px-4 py-2.5 shadow-sm">
+                <i data-lucide="zoom-in" class="w-4 h-4 text-indigo-600"></i>
+                <span class="font-semibold text-slate-700">ย่อ/ขยายพรีวิว</span>
+                <button onclick="sheetZoomStep(-10)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-base font-bold leading-none" title="ย่อ">−</button>
+                <input id="sheet-zoom" type="range" min="30" max="200" step="5" value="100" oninput="setSheetZoom(this.value)" class="w-32 sm:w-48 accent-indigo-600">
+                <button onclick="sheetZoomStep(10)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-base font-bold leading-none" title="ขยาย">+</button>
+                <span id="sheet-zoom-val" class="font-mono w-11 text-center text-slate-800">100%</span>
+                <button onclick="fitSheetZoom()" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium">พอดีความกว้าง</button>
+                <button onclick="setSheetZoom(100)" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium">100%</button>
+                <span class="text-slate-400">กด Ctrl + เลื่อนล้อเมาส์เพื่อย่อ/ขยาย · การพิมพ์ยังเป็น A4 เต็มหน้าเสมอ</span>
+            </div>
+
+            <!-- Sheet Preview Wrapper -->
+            <div id="sheet-zoom-viewport" class="bg-slate-200/70 p-3 sm:p-6 rounded-2xl border border-slate-300 overflow-auto" style="max-height: 85vh;">
+                <!-- Printable Canvas Container (A4 Aspect Ratio 1:1.414) -->
+                <div id="sheet-zoom-box" style="width: 794px; height: 1123px; margin: 0 auto;">
+                    <div id="printable-sheet-container" class="bg-white shadow-xl border border-slate-300 relative" style="width: 794px; height: 1123px; transform-origin: top left;">
+                        <canvas id="answer-sheet-canvas" width="794" height="1123" class="w-full h-full block" style="width:100%;height:100%;display:block;"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- TAB 3: OMR SCANNER & GRADER                                           -->
+        <!-- ===================================================================== -->
+        </main>
+
+    <!-- Application Logic -->
+    <script src="omr-app.js?v=20261225"></script>
+
+</body>
+</html>

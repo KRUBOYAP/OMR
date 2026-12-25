@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รายชื่อนักเรียน · Smart OMR Grader</title>
+    <link rel="icon" type="image/x-icon" href="https://lh3.googleusercontent.com/d/1FXtb808QL77az0t8hOsrnqjQQKrJKRvD">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest" defer></script>
+    <link rel="stylesheet" href="omr.css?v=20261225">
+</head>
+<body data-page="students" class="min-h-screen flex flex-col">
+
+    <div id="batch-print-area"></div>
+
+    <div id="idregion-modal" class="fixed inset-0 z-[100] hidden bg-slate-900/60 items-center justify-center p-3 no-print">
+        <div class="bg-white rounded-2xl p-4 max-w-3xl w-full max-h-[94vh] overflow-auto space-y-3 shadow-xl">
+            <div>
+                <h3 class="text-base font-bold text-slate-800">ลากกรอบครอบรหัสผู้สมัครบนภาพกระดาษ</h3>
+                <p class="text-xs text-slate-500">ลากบนภาพเพื่อเลือกพื้นที่ที่เขียน/พิมพ์รหัส (ไม่ต้องครอบคำว่า "รหัสผู้สมัคร") ระบบจะจำพื้นที่นี้ไว้ในรูปแบบกระดาษ</p>
+            </div>
+            <div class="overflow-auto border border-slate-200 rounded-xl bg-slate-100">
+                <canvas id="idregion-canvas" style="touch-action:none;max-width:100%;cursor:crosshair;display:block"></canvas>
+            </div>
+            <div class="flex flex-wrap gap-2 justify-end">
+                <button onclick="clearIdRegion()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-xl">ปิดการอ่านรหัสจากมุม</button>
+                <button onclick="closeIdRegionPicker()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-xl">ยกเลิก</button>
+                <button onclick="confirmIdRegion()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-4 py-2 rounded-xl">ใช้พื้นที่นี้</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <!-- Logo & Title -->
+                <div class="flex items-center gap-3">
+                    <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                        <i data-lucide="scan-line" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">SmartOMR <span class="text-indigo-600">Pro</span></h1>
+                        <p class="text-xs text-slate-500 hidden sm:block">ระบบตรวจข้อสอบปรนัยแยกวิชาอัจฉริยะ</p>
+                    </div>
+                </div>
+
+                <!-- Exam Summary Pill -->
+                <div class="flex items-center gap-2 sm:gap-4 bg-slate-50 px-3 py-1.5 rounded-full border border-slate-200 text-xs sm:text-sm">
+                    <span class="font-medium text-slate-700 truncate max-w-[120px] sm:max-w-[200px]" id="header-exam-name">สอบกลางภาค 1/2569</span>
+                    <span class="text-slate-300">|</span>
+                    <span class="text-indigo-600 font-semibold"><span id="header-total-q">30</span> ข้อ</span>
+                    <span class="text-slate-300 hidden sm:inline">|</span>
+                    <span class="text-emerald-600 font-semibold hidden sm:inline"><span id="header-total-score">30</span> คะแนน</span>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="flex space-x-1 sm:space-x-4 overflow-x-auto no-scrollbar pb-0 -mb-px scroll-smooth" aria-label="Tabs">
+                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-indigo-600 text-indigo-600">
+                    <i data-lucide="settings-2" class="w-4 h-4"></i>
+                    <span>1. ตั้งค่าวิชาและเฉลย</span>
+                </button>
+                <button onclick="switchTab('students')" id="tab-btn-students" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="users" class="w-4 h-4"></i>
+                    <span>2. รายชื่อนักเรียน</span>
+                    <span id="badge-students-count" class="ml-1 bg-slate-100 text-slate-700 py-0.5 px-2 rounded-full text-xs font-semibold">0</span>
+                </button>
+                <button onclick="switchTab('sheet')" id="tab-btn-sheet" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>3. กระดาษคำตอบ</span>
+                </button>
+                <button onclick="switchTab('scanner')" id="tab-btn-scanner" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                    <span>4. ตรวจข้อสอบ (OMR)</span>
+                </button>
+                <button onclick="switchTab('results')" id="tab-btn-results" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                    <span>5. สรุปผลและส่งออก</span>
+                    <span id="badge-results-count" class="ml-1 bg-indigo-100 text-indigo-700 py-0.5 px-2 rounded-full text-xs font-semibold">0</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ===================================================================== -->
+        <!-- TAB 1: EXAM & SUBJECTS SETUP                                          -->
+        <!-- ===================================================================== -->
+        <div id="scan-page-bar" class="items-center justify-between mb-3">
+            <h1 class="text-lg font-bold text-slate-800">ตรวจข้อสอบ</h1>
+            <a href="setup.html" class="text-sm bg-white border border-slate-300 text-slate-700 font-medium rounded-xl px-4 py-2">⚙️ ตั้งค่า</a>
+        </div>
+        <a href="index.html" class="set-admin block text-center bg-emerald-600 text-white font-bold rounded-2xl py-3 mb-3">← กลับหน้าตรวจข้อสอบ</a>
+        <div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-2xl p-3 mb-4">
+<label class="inline-flex items-center bg-emerald-600 text-white text-xs font-medium px-3 py-2 rounded-xl cursor-pointer">อ่านจากกระดาษภายนอก (PDF/รูป)<input type="file" accept=".pdf,application/pdf,image/*" class="hidden" onchange="handleSheetTemplate(event)"></label>
+            <label for="set-select" class="text-sm font-bold text-slate-700">ชุดข้อสอบ</label>
+            <select id="set-select" onchange="switchSet(this.value)" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+            <button type="button" onclick="addSet(false)" class="set-admin text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl">ชุดใหม่</button>
+            <button type="button" onclick="addSet(true)" class="set-admin text-xs bg-slate-100 text-slate-700 px-3 py-2 rounded-xl">ทำสำเนา</button>
+            <button type="button" onclick="deleteSet()" class="set-admin text-xs text-rose-600 px-2 py-2">ลบชุด</button>
+        </div>
+
+        <section id="tab-students" class="tab-content space-y-6">
+            <!-- Guide Banner -->
+            <div class="bg-indigo-50 border border-indigo-100 rounded-2xl p-4 flex items-start gap-3">
+                <i data-lucide="user-check" class="w-5 h-5 text-indigo-600 shrink-0 mt-0.5"></i>
+                <div class="text-sm text-indigo-900">
+                    <p class="font-semibold">ขั้นตอนที่ 2: ตั้งค่ารายชื่อนักเรียน (รหัสเป็นตัวอักษร ตัวเลข และ - ได้ ยาวได้ถึง 24 ตัว)</p>
+                    <p class="text-indigo-700 mt-0.5">เพิ่มรายชื่อนักเรียนเพื่อให้ระบบจับคู่ <b>รหัสนักเรียน</b> จากกระดาษคำตอบเข้ากับ <b>ชื่อ-นามสกุล</b> และ <b>ห้องเรียน</b> อัตโนมัติ และสามารถพิมพ์กระดาษคำตอบแบบระบุชื่อรายบุคคลได้</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Left Column: Add Single Student & Bulk Import -->
+                <div class="lg:col-span-5 space-y-6">
+                    <!-- Add / Edit Single Student Card -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                        <div class="flex justify-between items-center">
+                            <h2 id="student-form-title" class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                <i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i>
+                                เพิ่มรายชื่อนักเรียน
+                            </h2>
+                            <button id="btn-cancel-edit-student" onclick="cancelEditStudent()" class="hidden text-xs text-slate-500 hover:text-slate-700 underline">
+                                ยกเลิกการแก้ไข
+                            </button>
+                        </div>
+
+                        <div class="space-y-3">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">รหัสนักเรียน / รหัสผู้สมัคร (A-Z, 0-9, -) *</label>
+                                    <input type="text" id="input-student-id" maxlength="24" placeholder="เช่น 67001 หรือ KBS-2570-0123"
+                                        oninput="this.value = liveStudentId(this.value)"
+                                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-mono font-bold tracking-wider focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">ชั้น / ห้องเรียน</label>
+                                    <input type="text" id="input-student-room" placeholder="เช่น ม.3/1"
+                                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-4 gap-3">
+                                <div class="col-span-2">
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อ - นามสกุล *</label>
+                                    <input type="text" id="input-student-name" placeholder="เช่น เด็กชายสมชาย ใจดี"
+                                        onkeydown="if(event.key==='Enter') saveStudentForm()"
+                                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">เลขที่</label>
+                                    <input type="text" id="input-student-no" maxlength="3" placeholder="1"
+                                        oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                                        onkeydown="if(event.key==='Enter') saveStudentForm()"
+                                        class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">ชุดข้อสอบ</label>
+                                    <select id="input-student-set"
+                                        class="w-full rounded-xl border border-slate-300 px-2 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                        <option value="">ไม่ระบุ (ทุกชุด)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button onclick="saveStudentForm()" id="btn-submit-student" class="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2.5 rounded-xl transition-colors shadow-sm">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                <span>บันทึกข้อมูลนักเรียน</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Bulk Import Card -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+                        <div class="flex justify-between items-center">
+                            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                <i data-lucide="file-text" class="w-4 h-4 text-indigo-600"></i>
+                                นำเข้าหลายคนพร้อมกัน (Bulk Import)
+                            </h2>
+                            <button onclick="loadSampleStudents()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg transition-colors">
+                                + โหลดรายชื่อตัวอย่าง
+                            </button>
+                        </div>
+                        <p class="text-xs text-slate-500">วางข้อมูล 1 คนต่อ 1 บรรทัด รูปแบบ: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">รหัส5หลัก, ชื่อ-นามสกุล, ห้องเรียน, เลขที่</code></p>
+                        <textarea id="textarea-bulk-students" rows="5"
+                            placeholder="67001, เด็กชายสมชาย ใจดี, ม.3/1, 1&#10;67002, เด็กหญิงสมหญิง รักเรียน, ม.3/1, 2&#10;67003, เด็กชายกิตติพงศ์ มุ่งมั่น, ม.3/2, 1"
+                            class="w-full rounded-xl border border-slate-300 p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        <button onclick="importBulkStudents()" class="w-full inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium py-2.5 rounded-xl transition-colors">
+                            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                            <span>นำเข้ารายชื่อทั้งหมด</span>
+                        </button>
+                        <div class="pt-3 mt-1 border-t border-slate-100 space-y-2">
+                            <p class="text-xs text-slate-500">หรืออัปโหลดไฟล์ <b>CSV / Excel (.xlsx)</b> คอลัมน์: รหัสนักเรียน, ชื่อ-นามสกุล, ห้อง, เลขที่ (มีหรือไม่มีแถวหัวตารางก็ได้)</p>
+                            <div class="flex gap-2">
+                                <label class="flex-1 inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium py-2.5 rounded-xl transition-colors cursor-pointer">
+                                    <i data-lucide="file-up" class="w-4 h-4"></i>
+                                    <span>อัปโหลดไฟล์รายชื่อ</span>
+                                    <input type="file" id="student-file-input" accept=".csv,.tsv,.txt,.xlsx,.xls" class="hidden" onchange="handleStudentFile(event)">
+                                </label>
+                                <button onclick="downloadStudentTemplate()" class="inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium px-3 py-2.5 rounded-xl transition-colors">
+                                    <i data-lucide="download" class="w-4 h-4"></i> ไฟล์ตัวอย่าง
+                                </button>
+                            </div>
+                            <div id="student-import-report" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Student Directory Table -->
+                <div class="lg:col-span-7">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col h-full">
+                        <div class="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-slate-100">
+                            <div>
+                                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                    <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                                    รายชื่อนักเรียนในระบบ (<span id="students-total-label">0</span> คน)
+                                </h2>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <select id="filter-student-set" onchange="renderStudentsTable()"
+                                    class="text-xs bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="">ทุกชุดข้อสอบ</option>
+                                </select>
+                                <div class="relative">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="search-student-input" oninput="renderStudentsTable()" placeholder="ค้นหารหัส / ชื่อ / ห้อง..."
+                                        class="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 w-44 sm:w-52">
+                                </div>
+                                <button onclick="clearAllStudents()" class="inline-flex items-center gap-1 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium px-3 py-1.5 rounded-xl transition-colors">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> ล้างทั้งหมด
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 overflow-x-auto max-h-[540px] overflow-y-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                    <tr>
+                                        <th class="py-2.5 px-3">เลขที่</th>
+                                        <th class="py-2.5 px-3">รหัสนักเรียน</th>
+                                        <th class="py-2.5 px-3">ชื่อ - นามสกุล</th>
+                                        <th class="py-2.5 px-3">ห้องเรียน</th>
+                                        <th class="py-2.5 px-3">ชุดข้อสอบ</th>
+                                        <th class="py-2.5 px-3 text-right">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="students-table-body" class="divide-y divide-slate-100 text-sm">
+                                    <!-- Student rows injected via JS -->
+                                </tbody>
+                            </table>
+                            <div id="students-empty-state" class="text-center py-12 space-y-2">
+                                <div class="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto text-slate-400">
+                                    <i data-lucide="user-x" class="w-6 h-6"></i>
+                                </div>
+                                <p class="text-sm font-medium text-slate-600">ยังไม่มีรายชื่อนักเรียน</p>
+                                <p class="text-xs text-slate-400">เพิ่มรายชื่อด้านซ้าย หรือกด "+ โหลดรายชื่อตัวอย่าง" เพื่อเริ่มต้น</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- TAB 3: ANSWER SHEET GENERATOR                                         -->
+        <!-- ===================================================================== -->
+        </main>
+
+    <!-- Application Logic -->
+    <script src="omr-app.js?v=20261225"></script>
+
+</body>
+</html>
