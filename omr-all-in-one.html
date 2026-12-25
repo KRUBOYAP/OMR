@@ -141,6 +141,13 @@
     table.m-cards td::before { content: attr(data-label); color: #64748b; font-size: 12px; font-weight: 400; text-align: left; flex-shrink: 0; margin-right: auto; padding-right: 8px; }
   }
 </style>
+<style>
+  @media screen and (max-width: 640px) {
+    /* แถบความไว: เต็มความกว้างการ์ด แตะง่าย */
+    body #tab-scanner div:has(> #threshold-slider) { flex: 0 0 100%; max-width: none; }
+    body #threshold-slider { flex: 1; min-width: 0; height: 44px; touch-action: none; }
+  }
+</style>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -6200,6 +6207,15 @@ function renderResultsTable() {
         const before = new Set(appState.results.map(r => r.id));
         saveAbsent(stus, opts);
         replaceOld(before);
+    };
+
+    // ประมวลผลภาพใหม่หลังหยุดเลื่อนแถบความไว ไม่ให้แถบกระตุก
+    const applyThreshold = window.updateThresholdLabel;
+    let thresholdTimer;
+    window.updateThresholdLabel = function (val) {
+        document.getElementById('threshold-val-label').textContent = val + '%';
+        clearTimeout(thresholdTimer);
+        thresholdTimer = setTimeout(() => applyThreshold(val), 250);
     };
 
     // ใส่ชื่อคอลัมน์ให้แต่ละช่อง เพื่อแสดงตารางเป็นการ์ดบนจอเล็ก

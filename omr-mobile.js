@@ -74,6 +74,15 @@
         replaceOld(before);
     };
 
+    // ประมวลผลภาพใหม่หลังหยุดเลื่อนแถบความไว ไม่ให้แถบกระตุก
+    const applyThreshold = window.updateThresholdLabel;
+    let thresholdTimer;
+    window.updateThresholdLabel = function (val) {
+        document.getElementById('threshold-val-label').textContent = val + '%';
+        clearTimeout(thresholdTimer);
+        thresholdTimer = setTimeout(() => applyThreshold(val), 250);
+    };
+
     // ใส่ชื่อคอลัมน์ให้แต่ละช่อง เพื่อแสดงตารางเป็นการ์ดบนจอเล็ก
     ['results-table-body', 'students-table-body'].forEach(bodyId => {
         const body = document.getElementById(bodyId);
