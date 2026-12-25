@@ -5,9 +5,18 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'btn-auto-scan';
-    btn.className = 'inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold px-4 py-3 rounded-xl';
+    btn.className = 'inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-3 rounded-xl';
     btn.textContent = '⚡ ตรวจอัตโนมัติ (ต่อเนื่อง)';
     anchor.parentNode.insertBefore(btn, anchor);
+
+    // ปุ่มสแกนทั้ง 4 กว้างและสูงเท่ากัน: มือถือ 1 คอลัมน์ จอใหญ่ 2 คอลัมน์
+    anchor.parentNode.classList.add('scan-actions');
+    const css = document.createElement('style');
+    css.textContent = '.scan-actions{display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px;width:100%}'
+        + '.scan-actions>*{grid-column:1/-1}'
+        + '.scan-actions>button,.scan-actions>label:has(input[type=file]){grid-column:auto;box-sizing:border-box;width:100%!important;height:48px;min-height:48px;margin:0;padding-top:0!important;padding-bottom:0!important}'
+        + '@media (min-width:640px){.scan-actions{grid-template-columns:repeat(2,minmax(0,1fr));width:auto;min-width:460px}}';
+    document.head.appendChild(css);
 
     let session = null;
 
