@@ -1770,6 +1770,7 @@ function togglePosDrag() {
     }
 }
 
+let _warnedNoBg = false;
 function renderSheetStyleCard(fromInput) {
     const v = id => document.getElementById(id);
     if (!v('ss-title')) return;
@@ -1789,6 +1790,12 @@ function renderSheetStyleCard(fromInput) {
     note.className = 'text-[11px] ' + (heavy ? 'text-amber-700 font-medium' : 'text-slate-400');
     note.textContent = heavy ? 'ความเข้มพื้นหลังสูง อาจทำให้อ่านวงกลมผิดพลาด แนะนำไม่เกิน 35% และสแกนทดสอบก่อนพิมพ์จริง'
         : 'รูปที่อัปโหลดเก็บในเครื่องนี้เท่านั้น (ไม่ซิงก์ขึ้น Google Sheets) ส่วนข้อความหัวกระดาษซิงก์ตามปกติ · ภาพแบนเนอร์จะถูกทำให้จางตามแถบความเข้ม (ถ้าอัปโหลดแบนเนอร์บน จะไม่วาดข้อความหัวกระดาษทับ) · ควรสแกนทดสอบ 1 แผ่นก่อนพิมพ์ทั้งชุด';
+    // เลือกรูปเต็มหน้าแต่เครื่องนี้ยังไม่มีรูปในช่องนั้น: บอกให้ชัด ไม่ปล่อยให้เป็นหน้าขาว
+    if (st.bg === 'image' && !_sheetArtData.bg) {
+        note.className = 'text-xs text-rose-700 font-bold';
+        note.textContent = 'ยังไม่มีรูปพื้นหลังเต็มหน้าในเครื่องนี้ กด "อัปโหลด" ที่หัวข้อ "ภาพพื้นหลังเต็มหน้า" (รูปแบนเนอร์เป็นคนละช่อง และรูปไม่ซิงก์ข้ามเครื่อง)';
+        if (fromInput && !_warnedNoBg) { _warnedNoBg = true; showToast(note.textContent, 'warning'); }
+    } else _warnedNoBg = false;
 }
 
 
