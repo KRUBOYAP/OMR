@@ -6289,7 +6289,7 @@ function renderResultsTable() {
         return _camRot ? rotateCanvasBy(c, _camRot) : c;
     }
 
-    const MODE_KEY = 'omr_auto_show';
+    const MODE_KEY = 'omr_auto_show2';  // คีย์ใหม่: เริ่มที่โหมดโชว์ปุ่มทุกเครื่อง
     function loadShow() { try { return localStorage.getItem(MODE_KEY) !== '0'; } catch (e) { return true; } }
     function saveShow(v) { try { localStorage.setItem(MODE_KEY, v ? '1' : '0'); } catch (e) {} }
 
@@ -6299,13 +6299,13 @@ function renderResultsTable() {
             const src = document.getElementById('scanner-result-canvas');
             const panel = document.createElement('div');
             panel.id = 'auto-preview';
-            panel.style.cssText = 'position:absolute;inset:0;background:#000;display:flex;flex-direction:column;gap:8px;padding:8px';
+            panel.style.cssText = 'position:absolute;inset:0;z-index:5;background:#000;display:flex;flex-direction:column;gap:8px;padding:8px';
             const img = document.createElement('canvas');
             img.width = src.width; img.height = src.height;
             img.getContext('2d').drawImage(src, 0, 0);
             img.style.cssText = 'flex:1;min-height:0;width:100%;object-fit:contain';
             const bar = document.createElement('div');
-            bar.style.cssText = 'display:flex;gap:8px';
+            bar.style.cssText = 'display:flex;gap:8px;flex-shrink:0';
             panel.append(img, bar);
             let left = 4, timer;
             const done = v => { clearInterval(timer); s.cancelPreview = null; panel.remove(); resolve(v); };
@@ -6317,7 +6317,7 @@ function renderResultsTable() {
                 bar.appendChild(b);
                 return b;
             };
-            if (canSave) button('#b91c1c', false).textContent = 'ไม่บันทึก';
+            if (canSave) button('#b91c1c', false).textContent = 'ยกเลิก';
             const go = button(canSave ? '#047857' : '#475569', canSave);
             const label = () => { go.textContent = `${canSave ? 'บันทึก' : 'ต่อไป'} (${left})`; };
             label();
@@ -6349,7 +6349,7 @@ function renderResultsTable() {
         if (setResults().some(r => normalizeStudentId(r.studentId) === normalizeStudentId(id))) return hold(`${name} บันทึกไว้แล้ว ไม่บันทึกซ้ำ`);
         if (s.show) {
             beep(true);
-            say(`${name}  ${scan.totalScore}/${scan.maxScore} คะแนน · ตรวจดูรอยตรวจ`, '#3730a3');
+            say(`${name}  ${scan.totalScore}/${scan.maxScore} คะแนน · แตะภาพเพื่อหยุดเวลา`, '#3730a3');
             const ok = await preview(s, true);
             if (session !== s) return;
             if (!ok) return say(`ไม่ได้บันทึก ${name} · ยกกระดาษออกแล้ววางใหม่เพื่ออ่านอีกครั้ง`, '#b45309');
@@ -6402,7 +6402,7 @@ function renderResultsTable() {
         box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;color:#fff;display:flex;flex-direction:column';
         box.innerHTML = '<p id="auto-count" style="text-align:center;font-size:13px;padding:8px">บันทึกแล้ว 0 แผ่น</p>'
             + '<div role="group" aria-label="โหมดตรวจ" style="display:flex;gap:6px;padding:0 12px 8px">'
-            + '<button type="button" data-show="1" style="flex:1;padding:10px;border-radius:10px;font-size:13px">โชว์ผลตรวจก่อน</button>'
+            + '<button type="button" data-show="1" style="flex:1;padding:10px;border-radius:10px;font-size:13px">โชว์ผล (บันทึกใน 4 วิ)</button>'
             + '<button type="button" data-show="0" style="flex:1;padding:10px;border-radius:10px;font-size:13px">ไม่โชว์ (บันทึกทันที)</button></div>'
             + '<div id="auto-stage" style="flex:1;min-height:0;position:relative;overflow:hidden"><video autoplay playsinline muted style="position:absolute;top:50%;left:50%;object-fit:contain"></video></div>'
             + '<p id="auto-status" role="status" style="text-align:center;font-weight:700;padding:14px">กำลังเปิดกล้อง...</p>'
