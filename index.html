@@ -11,7 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest" defer></script>
-    <link rel="stylesheet" href="omr.css?v=20261225">
+    <link rel="stylesheet" href="omr.css?v=20261228">
 </head>
 <body data-page="scanner" class="min-h-screen flex flex-col">
 
@@ -66,24 +66,24 @@
             <nav class="flex space-x-1 sm:space-x-4 overflow-x-auto no-scrollbar pb-0 -mb-px scroll-smooth" aria-label="Tabs">
                 <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-indigo-600 text-indigo-600">
                     <i data-lucide="settings-2" class="w-4 h-4"></i>
-                    <span>1. ตั้งค่าวิชาและเฉลย</span>
+                    <span>ตั้งค่าวิชาและเฉลย</span>
                 </button>
                 <button onclick="switchTab('students')" id="tab-btn-students" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
                     <i data-lucide="users" class="w-4 h-4"></i>
-                    <span>2. รายชื่อนักเรียน</span>
+                    <span>รายชื่อนักเรียน</span>
                     <span id="badge-students-count" class="ml-1 bg-slate-100 text-slate-700 py-0.5 px-2 rounded-full text-xs font-semibold">0</span>
                 </button>
                 <button onclick="switchTab('sheet')" id="tab-btn-sheet" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
                     <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
-                    <span>3. กระดาษคำตอบ</span>
+                    <span>กระดาษคำตอบ</span>
                 </button>
                 <button onclick="switchTab('scanner')" id="tab-btn-scanner" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
                     <i data-lucide="camera" class="w-4 h-4"></i>
-                    <span>4. ตรวจข้อสอบ (OMR)</span>
+                    <span>ตรวจข้อสอบ (OMR)</span>
                 </button>
                 <button onclick="switchTab('results')" id="tab-btn-results" class="tab-btn group inline-flex items-center gap-2 py-3.5 px-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
                     <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
-                    <span>5. สรุปผลและส่งออก</span>
+                    <span>สรุปผลและส่งออก</span>
                     <span id="badge-results-count" class="ml-1 bg-indigo-100 text-indigo-700 py-0.5 px-2 rounded-full text-xs font-semibold">0</span>
                 </button>
             </nav>
@@ -306,7 +306,7 @@
         </main>
 
     <!-- Application Logic -->
-    <script src="omr-app.js?v=20261225"></script>
+    <script src="omr-app.js?v=20261228"></script>
 
 </body>
 </html>

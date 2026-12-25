@@ -974,10 +974,17 @@ function downloadStudentTemplate() {
 function populateBatchRooms() {
     const sel = document.getElementById('batch-room');
     if (!sel) return;
+    const setSel = document.getElementById('batch-set');
+    if (setSel && appState.sets) {
+        setSel.innerHTML = '';
+        appState.sets.forEach(x => setSel.add(new Option((x.id === appState.activeSetId ? appState.examName : x.examName) || 'ไม่ระบุชื่อ', x.id)));
+        setSel.value = appState.activeSetId;
+    }
+    const list = sheetStudents();
     const prev = sel.value || '__all__';
     const rooms = {};
-    appState.students.forEach(s => { const r = s.room || '-'; rooms[r] = (rooms[r] || 0) + 1; });
-    sel.innerHTML = `<option value="__all__">ทั้งหมด (${appState.students.length} คน)</option>`;
+    list.forEach(s => { const r = s.room || '-'; rooms[r] = (rooms[r] || 0) + 1; });
+    sel.innerHTML = `<option value="__all__">ทุกห้องในชุดนี้ (${list.length} คน)</option>`;
     Object.keys(rooms).sort((a, b) => a.localeCompare(b, 'th', { numeric: true })).forEach(r => {
         const o = document.createElement('option');
         o.value = r;
@@ -988,14 +995,23 @@ function populateBatchRooms() {
     updateBatchInfo();
 }
 
+// รายชื่อของชุดข้อสอบที่เปิดอยู่ (คนที่ไม่ระบุชุด หรือระบุชุดที่ถูกลบไปแล้ว ถือว่าใช้ได้ทุกชุด)
+function hasNoSet(s) { return !s.setId || !(appState.sets || []).some(x => x.id === s.setId); }
+function sheetStudents() {
+    const withNone = document.getElementById('batch-include-unassigned')?.checked !== false;
+    return (appState.students || []).filter(s => s.setId === appState.activeSetId || (withNone && hasNoSet(s)));
+}
+
 function getBatchList() {
     const v = document.getElementById('batch-room')?.value || '__all__';
-    return appState.students.filter(s => v === '__all__' || (s.room || '-') === v).slice().sort(compareStudents);
+    return sheetStudents().filter(s => v === '__all__' || (s.room || '-') === v).slice().sort(compareStudents);
 }
 
 function updateBatchInfo() {
     const el = document.getElementById('batch-info');
-    if (el) el.textContent = getBatchList().length + ' แผ่น';
+    if (!el) return;
+    const batch = getBatchList(), none = batch.filter(hasNoSet).length;
+    el.textContent = batch.length + ' แผ่น' + (none ? ` (เป็นคนไม่ระบุชุด ${none} คน)` : '');
 }
 
 async function printBatchSheets() {
@@ -1243,7 +1259,7 @@ function idGeom() {
 function studentsInActiveSet() {
     const all = appState.students || [];
     const inSet = all.filter(s => s.setId && s.setId === appState.activeSetId);
-    return { list: inSet.length ? inSet : all, filtered: inSet.length > 0 };
+    return { list: inSet.length ? inSet : all.filter(hasNoSet), filtered: inSet.length > 0 };
 }
 
 // ตรวจรูปแบบรหัสจากรายชื่อนักเรียนของชุดข้อสอบที่เปิดอยู่
@@ -1354,6 +1370,7 @@ function validateLayout(input) {
             const dg = num(si.digits, 'studentId.digits', 1, 7);
             if (dg !== null) { if (!Number.isInteger(dg)) errors.push('studentId.digits ต้องเป็นจำนวนเต็ม'); else L.studentId.digits = dg; }
             if (si.fmtSet === true) L.studentId.fmtSet = true;
+            if (si.fmtManual === true) L.studentId.fmtManual = true;
             if (si.prefix !== undefined) {
                 const px = String(si.prefix).toUpperCase();
                 if (!/^[A-Z0-9-]{0,12}$/.test(px)) errors.push('studentId.prefix ใช้ได้เฉพาะ A-Z 0-9 และ - ไม่เกิน 12 ตัว');
@@ -1952,12 +1969,12 @@ function drawSheetBackground(ctx, st) {
 let _autoIdTried = false;
 function autoApplyIdFormat() {
     const L = sheetLayout.studentId;
-    if (!L || L.fmtSet || _autoIdTried) return false;
-    const stu = studentsInActiveSet().list;
-    if (stu.length < 3) return false;
-    _autoIdTried = true;
+    if (!L || L.fmtManual) return false;
+    const { list: stu, filtered } = studentsInActiveSet();
+    if (stu.length < (filtered ? 1 : 3)) return false;
     const sg = detectIdFormatFromStudents();
     if (!sg || sg.count / sg.total < 0.8 || sg.digits < 1 || sg.digits > 7) return false;
+    if (sg.prefix === idFormat().prefix && sg.digits === idFormat().digits) return false;
     const probe = JSON.parse(JSON.stringify(sheetLayout));
     probe.studentId.prefix = sg.prefix; probe.studentId.digits = sg.digits; probe.studentId.fmtSet = true;
     const v = validateLayout(probe);
@@ -2001,7 +2018,7 @@ function applyIdFormat() {
     const prefix = (document.getElementById('id-format-prefix').value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
     const digits = Number(document.getElementById('id-format-digits').value);
     const probe = JSON.parse(JSON.stringify(sheetLayout));
-    probe.studentId.prefix = prefix; probe.studentId.digits = digits; probe.studentId.fmtSet = true;
+    probe.studentId.prefix = prefix; probe.studentId.digits = digits; probe.studentId.fmtSet = true; probe.studentId.fmtManual = true;
     const v = validateLayout(probe);
     if (!v.ok) { showToast(v.errors[0], 'error'); return; }
     const err = applyLayout(v.layout, true);
@@ -2455,6 +2472,7 @@ function clearIdRegion() {
             _autoIdTried = false;
             const d = copyOf(set);
             appState.activeSetId = d.id;
+            if (studentCard && studentCard !== '__none__') studentCard = d.id;
             appState.examName = d.examName;
             appState.choiceType = d.choiceType;
             appState.subjects = d.subjects;
@@ -2483,6 +2501,7 @@ function clearIdRegion() {
             set.examName = duplicate ? appState.examName + ' (สำเนา)' : 'ชุดที่ ' + (appState.sets.length + 1);
             if (!duplicate) set.answerKeys = {};
             set.updated = Date.now();
+            if (set.layout.studentId) { delete set.layout.studentId.fmtSet; delete set.layout.studentId.fmtManual; }
             appState.sets.push(set);
             loadSet(set);
             showToast(`สร้าง "${set.examName}" แล้ว ตั้งชื่อและเฉลยได้ในแท็บตั้งค่า`, 'success');
@@ -2492,6 +2511,7 @@ function clearIdRegion() {
             if (setResults().length) { showToast('ชุดนี้มีผลตรวจอยู่ ให้ส่งออกและล้างผลตรวจก่อนลบชุด', 'warning'); return; }
             if (!confirm(`ลบชุด "${appState.examName}" ใช่หรือไม่?`)) return;
             (appState.deletedSets = appState.deletedSets || []).push(appState.activeSetId);
+            appState.students.forEach(x => { if (x.setId === appState.activeSetId) x.setId = ''; });
             appState.sets = appState.sets.filter(x => x.id !== appState.activeSetId);
             loadSet(appState.sets[0]);
         }
@@ -2881,7 +2901,7 @@ function clearIdRegion() {
                 idInput.value = '';
                 nameInput.value = '';
                 if (document.getElementById('input-student-no')) document.getElementById('input-student-no').value = '';
-                if (document.getElementById('input-student-set')) document.getElementById('input-student-set').value = '';
+                if (document.getElementById('input-student-set')) document.getElementById('input-student-set').value = studentCard && studentCard !== '__none__' ? studentCard : '';
                 showToast(`เพิ่มนักเรียน ${name} (${id}) เรียบร้อยแล้ว`, 'success');
             }
 
@@ -3034,22 +3054,106 @@ function clearIdRegion() {
             }
         }
 
-        function renderStudentsTable() {
-            const tbody = document.getElementById('students-table-body');
-            const emptyState = document.getElementById('students-empty-state');
+        function filteredStudents() {
             const search = (document.getElementById('search-student-input')?.value || '').toLowerCase().trim();
-            document.getElementById('students-total-label').textContent = appState.students.length;
-
             const setFilter = document.getElementById('filter-student-set')?.value || '';
-            const filtered = appState.students.filter(s => {
+            const room = document.getElementById('filter-student-room')?.value || '';
+            return appState.students.filter(s => {
                 const matchText = s.id.toLowerCase().includes(search) ||
                     String(s.no || '') === search ||
                     s.name.toLowerCase().includes(search) ||
                     (s.room && s.room.toLowerCase().includes(search)) ||
                     getSetNameById(s.setId).toLowerCase().includes(search);
-                const matchSet = !setFilter || (setFilter === '__none__' ? !s.setId : s.setId === setFilter);
-                return matchText && matchSet;
+                const matchSet = !setFilter || (setFilter === '__none__' ? hasNoSet(s) : s.setId === setFilter);
+                return matchText && matchSet && (!room || (s.room || '-') === room);
             });
+        }
+
+        function updateStudentBulkBar() {
+            const sel = document.getElementById('filter-student-room');
+            if (sel) {
+                const prev = sel.value;
+                sel.innerHTML = '';
+                sel.add(new Option('ทุกห้อง', ''));
+                Array.from(new Set(appState.students.map(s => s.room || '-')))
+                    .sort((a, b) => a.localeCompare(b, 'th', { numeric: true }))
+                    .forEach(r => sel.add(new Option(r, r)));
+                sel.value = Array.from(sel.options).some(o => o.value === prev) ? prev : '';
+            }
+        }
+
+        function assignShownToActiveSet() {
+            const list = filteredStudents().filter(s => s.setId !== appState.activeSetId);
+            if (!list.length) { showToast('รายชื่อที่แสดงอยู่ในชุดนี้ครบแล้ว', 'info'); return; }
+            const moved = list.filter(s => !hasNoSet(s)).length;
+            const name = appState.examName || 'ไม่ระบุชื่อ';
+            if (!confirm(`จัด ${list.length} คนที่แสดงอยู่ เข้าชุด "${name}" ใช่หรือไม่?` + (moved ? `\n(${moved} คนจะถูกย้ายออกจากชุดเดิม)` : ''))) return;
+            list.forEach(s => { s.setId = appState.activeSetId; });
+            saveToLocalStorage(false);
+            renderStudentsTable();
+            populateStudentDropdowns();
+            showToast(`จัด ${list.length} คนเข้าชุด "${name}" แล้ว`, 'success');
+        }
+
+        // การ์ดชุดข้อสอบในหน้ารายชื่อ: null = ยังไม่เลือก, '' = ทุกคน, '__none__' = ยังไม่จัดชุด, อื่นๆ = setId
+        let studentCard = null, studentView = 'room';
+
+        function selectStudentCard(value) {
+            studentCard = value;
+            const roomSel = document.getElementById('filter-student-room');
+            if (roomSel) roomSel.value = '';
+            const isSet = value && value !== '__none__';
+            if (isSet && value !== appState.activeSetId) switchSet(value);
+            const formSel = document.getElementById('input-student-set');
+            if (formSel && !editingStudentId) formSel.value = isSet ? value : '';
+            renderStudentsTable();
+        }
+
+        function setStudentView(view) { studentView = view; renderStudentsTable(); }
+
+        function renderStudentCards() {
+            const box = document.getElementById('student-set-cards');
+            if (!box) return;
+            const all = appState.students;
+            const cards = (appState.sets || []).map(x => ({
+                value: x.id,
+                name: (x.id === appState.activeSetId ? appState.examName : x.examName) || 'ไม่ระบุชื่อ',
+                list: all.filter(s => s.setId === x.id)
+            }));
+            cards.push({ value: '__none__', name: 'ยังไม่จัดชุด', list: all.filter(hasNoSet) });
+            cards.push({ value: '', name: 'นักเรียนทั้งหมด', list: all });
+            box.innerHTML = '';
+            cards.forEach(c => {
+                const on = studentCard === c.value;
+                const rooms = new Set(c.list.map(s => s.room || '-')).size;
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.setAttribute('aria-pressed', on);
+                b.className = 'text-left rounded-2xl border-2 p-3 ' + (on ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 bg-white hover:border-indigo-300');
+                b.innerHTML = `<span class="block text-sm font-bold text-slate-800 break-words">${escHtml(c.name)}</span><span class="block text-xs text-slate-500 mt-1">${c.list.length} คน, ${rooms} ห้อง</span>`;
+                b.onclick = () => selectStudentCard(c.value);
+                box.appendChild(b);
+            });
+            document.getElementById('student-list-body').classList.toggle('hidden', studentCard === null);
+            ['room', 'all'].forEach(v => {
+                const b = document.getElementById('student-view-' + v), on = studentView === v;
+                b.setAttribute('aria-pressed', on);
+                b.className = 'text-xs font-medium px-3 py-1.5 rounded-lg ' + (on ? 'bg-indigo-600 text-white' : 'text-slate-600');
+            });
+        }
+
+        function renderStudentsTable() {
+            const tbody = document.getElementById('students-table-body');
+            const emptyState = document.getElementById('students-empty-state');
+            document.getElementById('students-total-label').textContent = appState.students.length;
+            updateStudentBulkBar();
+            const setSel = document.getElementById('filter-student-set');
+            if (setSel) setSel.value = studentCard || '';
+            renderStudentCards();
+            const filtered = filteredStudents().slice().sort(compareStudents);
+            const bulk = document.getElementById('btn-assign-set');
+            if (bulk) bulk.classList.toggle('hidden', !!studentCard && studentCard !== '__none__');
+            if (bulk) bulk.textContent = `จัดรายชื่อที่แสดง (${filtered.length} คน) เข้าชุด "${appState.examName || 'ไม่ระบุชื่อ'}"`;
 
             if (filtered.length === 0) {
                 tbody.innerHTML = '';
@@ -3060,7 +3164,15 @@ function clearIdRegion() {
             emptyState.classList.add('hidden');
             tbody.innerHTML = '';
 
+            let lastRoom = null;
             filtered.forEach(stu => {
+                const room = stu.room || '-';
+                if (studentView === 'room' && room !== lastRoom) {
+                    lastRoom = room;
+                    const head = document.createElement('tr');
+                    head.innerHTML = `<th colspan="6" class="bg-indigo-50 text-indigo-800 text-xs font-bold text-left py-2 px-3">ห้อง ${escHtml(room)} (${filtered.filter(s => (s.room || '-') === room).length} คน)</th>`;
+                    tbody.appendChild(head);
+                }
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-50/80 transition-colors';
                 const setOptionsHtml = '<option value="">ทุกชุด</option>' + (appState.sets || []).map(s => {
@@ -3143,10 +3255,10 @@ function clearIdRegion() {
             if (sheetSel) {
                 const prevSheetVal = sheetSel.value;
                 sheetSel.innerHTML = '<option value="">-- กระดาษเปล่าทั่วไป (ไม่ระบุชื่อ) --</option>';
-                appState.students.forEach(s => {
+                sheetStudents().slice().sort(compareStudents).forEach(s => {
                     sheetSel.innerHTML += `<option value="${escHtml(s.id)}">${escHtml(s.no ? 'เลขที่ ' + s.no + ' ' : '')}${escHtml(s.id)} - ${escHtml(s.name)} (${escHtml(s.room)})</option>`;
                 });
-                if (prevSheetVal && findStudentById(prevSheetVal)) {
+                if (prevSheetVal && sheetStudents().some(x => x.id === prevSheetVal)) {
                     sheetSel.value = prevSheetVal;
                 }
             }
