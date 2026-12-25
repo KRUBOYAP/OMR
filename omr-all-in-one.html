@@ -108,7 +108,8 @@
     main input:not([type=range]):not([type=checkbox]):not([type=radio]):not(#scanned-student-id), main select, main textarea { font-size: 16px !important; min-height: 44px; }
     main button { min-height: 40px; }
     #scanned-student-id { width: 100% !important; }
-    #scanned-student-quick-pick { flex: 1 1 100% !important; max-width: none !important; }
+    #scanned-student-quick-pick { flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; text-overflow: ellipsis; }
+    #tab-scanner .grid > *, #tab-scanner .flex-1 { min-width: 0; }
 
     /* เมนูอยู่ด้านล่าง กดด้วยนิ้วโป้งได้ */
     header nav[aria-label="Tabs"] { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; background: #fff; border-top: 1px solid #e2e8f0; padding-bottom: env(safe-area-inset-bottom, 0px); }
