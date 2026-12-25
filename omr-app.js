@@ -899,10 +899,13 @@ function mapStudentRows(rows) {
 
 function upsertStudents(list) {
     let added = 0, updated = 0;
+    const chosen = getBulkSets();
     list.forEach(s => {
         const ex = findStudentById(s.id);
         if (ex) { ex.name = s.name; ex.room = s.room; if (s.no) ex.no = s.no; if (s.setId) addToSet(ex, s.setId); updated++; }
         else { appState.students.push({ id: s.id, name: s.name, room: s.room, no: s.no || '', setId: s.setId || '' }); added++; }
+        const stu = findStudentById(s.id);
+        chosen.forEach(id => addToSet(stu, id));
     });
     appState.students.sort((a, b) => a.id.localeCompare(b.id));
     saveToLocalStorage(false);
@@ -2557,21 +2560,28 @@ function clearIdRegion() {
             document.querySelectorAll('#input-student-set input').forEach(c => { c.checked = ids.includes(c.value); });
         }
 
+        // ชุดข้อสอบที่เลือกไว้สำหรับการนำเข้าหลายคน (ทั้งวางข้อความและอัปโหลดไฟล์)
+        function getBulkSets() {
+            return Array.from(document.querySelectorAll('#bulk-student-sets input:checked')).map(c => c.value);
+        }
+        function renderSetChecks(box, checked) {
+            if (!box) return;
+            box.innerHTML = '';
+            (appState.sets || []).forEach(x => {
+                const label = document.createElement('label');
+                label.className = 'flex items-center gap-2';
+                label.innerHTML = `<input type="checkbox" value="${escHtml(x.id)}" ${checked.includes(x.id) ? 'checked' : ''}><span>${escHtml(getSetNameById(x.id) || 'ไม่ระบุชื่อ')}</span>`;
+                box.appendChild(label);
+            });
+        }
+
         function populateStudentSetSelects() {
             const sets = appState.sets || [];
             const formSel = document.getElementById('input-student-set');
             const filterSel = document.getElementById('filter-student-set');
 
-            if (formSel) {
-                const checked = new Set(getFormSets());
-                formSel.innerHTML = '';
-                sets.forEach(x => {
-                    const label = document.createElement('label');
-                    label.className = 'flex items-center gap-2';
-                    label.innerHTML = `<input type="checkbox" value="${escHtml(x.id)}" ${checked.has(x.id) ? 'checked' : ''}><span>${escHtml(getSetNameById(x.id) || 'ไม่ระบุชื่อ')}</span>`;
-                    formSel.appendChild(label);
-                });
-            }
+            renderSetChecks(formSel, getFormSets());
+            renderSetChecks(document.getElementById('bulk-student-sets'), getBulkSets());
 
             if (filterSel) {
                 const prev = filterSel.value;
@@ -3037,6 +3047,7 @@ function clearIdRegion() {
             const lines = raw.split(/\r?\n/);
             let importedCount = 0;
             let skippedCount = 0;
+            const chosen = getBulkSets();
 
             lines.forEach(line => {
                 const trimmed = line.trim();
@@ -3059,6 +3070,8 @@ function clearIdRegion() {
                     } else {
                         appState.students.push({ id, name, room, no, setId });
                     }
+                    const stu = findStudentById(id);
+                    chosen.forEach(sid => addToSet(stu, sid));
                     importedCount++;
                 } else {
                     skippedCount++;
@@ -3129,6 +3142,7 @@ function clearIdRegion() {
             const isSet = value && value !== '__none__';
             if (isSet && value !== appState.activeSetId) switchSet(value);
             if (!editingStudentId) setFormSets(isSet ? [value] : []);
+            renderSetChecks(document.getElementById('bulk-student-sets'), isSet ? [value] : []);
             renderStudentsTable();
         }
 
