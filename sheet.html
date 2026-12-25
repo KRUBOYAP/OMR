@@ -11,7 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest" defer></script>
-    <link rel="stylesheet" href="omr.css?v=20261228">
+    <link rel="stylesheet" href="omr.css?v=20261229">
 </head>
 <body data-page="sheet" class="min-h-screen flex flex-col">
 
@@ -306,9 +306,6 @@
                     <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                         <input type="checkbox" id="batch-fill-id" checked class="accent-indigo-600"> ฝนรหัสนักเรียนให้แล้ว
                     </label>
-                    <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
-                        <input type="checkbox" id="batch-include-unassigned" checked onchange="populateStudentDropdowns(); renderAnswerSheetCanvas()" class="accent-indigo-600"> รวมคนที่ไม่ระบุชุด
-                    </label>
                     <button onclick="printBatchSheets()" id="btn-batch-print" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shadow-sm">
                         <i data-lucide="printer" class="w-4 h-4"></i>
                         <span>พิมพ์ชุด / บันทึก PDF</span>
@@ -346,7 +343,7 @@
         </main>
 
     <!-- Application Logic -->
-    <script src="omr-app.js?v=20261228"></script>
+    <script src="omr-app.js?v=20261229"></script>
 
 </body>
 </html>

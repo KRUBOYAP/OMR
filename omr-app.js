@@ -428,7 +428,7 @@ function auditLogsForView() {
 // เข้าสอบ = มีผลตรวจที่ไม่ใช่ขาดสอบ/ยกเลิก, ขาดสอบ = มีป้ายขาดสอบ (กรรมการฝนวง หรือกดบันทึกเอง), ยังไม่ได้ตรวจ = ไม่มีผลเลยในชุดนี้
 function attendanceStatus() {
     const roomFilter = document.getElementById('filter-results-room')?.value || '';
-    const hideOther = document.getElementById('att-hide-other')?.checked !== false;
+    const hideOther = false;  // นับตามรายชื่อในชุด แม้สอบชุดอื่นแล้ว
     const byId = new Map();
     setResults().forEach(r => {
         const k = normalizeStudentId(r.studentId);
@@ -437,7 +437,7 @@ function attendanceStatus() {
         byId.set(k, e);
     });
     const other = studentCheckStatus().other;
-    const roster = (appState.students || []).filter(s => !roomFilter || (s.room || '-') === roomFilter);
+    const roster = sheetStudents().filter(s => !roomFilter || (s.room || '-') === roomFilter);
     const out = { total: roster.length, att: 0, abs: 0, pending: 0, elsewhere: 0, rows: [] };
     roster.forEach(s => {
         const k = normalizeStudentId(s.id), e = byId.get(k);
@@ -500,6 +500,9 @@ function makeAbsentRecord(stu) {
 }
 function commitAbsentRecords(stus, opts) {
     opts = opts || {};
+    const asked = stus.length;
+    stus = stus.filter(x => canTakeExam(x.id));
+    if (asked && !stus.length) showToast('ไม่ได้อยู่ในชุดข้อสอบนี้ บันทึกขาดสอบไม่ได้', 'error');
     if (!stus.length) return;
     if (!getInspector()) {
         showToast('กรุณากรอกชื่อผู้ตรวจที่แท็บสแกนก่อน (ใช้บันทึกว่าใครเป็นคนกดขาดสอบ)', 'warning');
@@ -898,7 +901,7 @@ function upsertStudents(list) {
     let added = 0, updated = 0;
     list.forEach(s => {
         const ex = findStudentById(s.id);
-        if (ex) { ex.name = s.name; ex.room = s.room; if (s.no) ex.no = s.no; if (s.setId !== undefined && s.setId !== '') ex.setId = s.setId; updated++; }
+        if (ex) { ex.name = s.name; ex.room = s.room; if (s.no) ex.no = s.no; if (s.setId) addToSet(ex, s.setId); updated++; }
         else { appState.students.push({ id: s.id, name: s.name, room: s.room, no: s.no || '', setId: s.setId || '' }); added++; }
     });
     appState.students.sort((a, b) => a.id.localeCompare(b.id));
@@ -995,11 +998,19 @@ function populateBatchRooms() {
     updateBatchInfo();
 }
 
-// รายชื่อของชุดข้อสอบที่เปิดอยู่ (คนที่ไม่ระบุชุด หรือระบุชุดที่ถูกลบไปแล้ว ถือว่าใช้ได้ทุกชุด)
-function hasNoSet(s) { return !s.setId || !(appState.sets || []).some(x => x.id === s.setId); }
-function sheetStudents() {
-    const withNone = document.getElementById('batch-include-unassigned')?.checked !== false;
-    return (appState.students || []).filter(s => s.setId === appState.activeSetId || (withNone && hasNoSet(s)));
+// นักเรียน 1 คนอยู่ได้หลายชุด: เก็บใน setId คั่นด้วยจุลภาค (คอลัมน์เดิมในชีต ไม่ต้องแก้ Apps Script)
+function rawSetIds(s) { return String((s && s.setId) || '').split(',').filter(Boolean); }
+function setsOf(s) { return rawSetIds(s).filter(id => (appState.sets || []).some(x => x.id === id)); }
+function inSet(s, id) { return rawSetIds(s).includes(id); }
+function addToSet(s, id) { if (!inSet(s, id)) s.setId = rawSetIds(s).concat(id).join(','); }
+function removeFromSet(s, id) { s.setId = rawSetIds(s).filter(x => x !== id).join(','); }
+function hasNoSet(s) { return !setsOf(s).length; }
+function sheetStudents() { return (appState.students || []).filter(s => inSet(s, appState.activeSetId)); }
+// ไม่มีรายชื่อในระบบเลย = ไม่ได้ใช้รายชื่อ จึงไม่บังคับ
+function canTakeExam(id) {
+    if (!(appState.students || []).length) return true;
+    const s = findStudentById(id);
+    return !!s && inSet(s, appState.activeSetId);
 }
 
 function getBatchList() {
@@ -1010,8 +1021,8 @@ function getBatchList() {
 function updateBatchInfo() {
     const el = document.getElementById('batch-info');
     if (!el) return;
-    const batch = getBatchList(), none = batch.filter(hasNoSet).length;
-    el.textContent = batch.length + ' แผ่น' + (none ? ` (เป็นคนไม่ระบุชุด ${none} คน)` : '');
+    const n = getBatchList().length;
+    el.textContent = n + ' แผ่น' + (!n && appState.students.length ? ' (ยังไม่มีนักเรียนในชุดนี้ เพิ่มได้ที่หน้ารายชื่อนักเรียน)' : '');
 }
 
 async function printBatchSheets() {
@@ -1257,9 +1268,7 @@ function idGeom() {
 }
 // คืนรายชื่อนักเรียนที่อยู่ในชุดข้อสอบปัจจุบัน (ถ้ามีคนระบุ setId ตรงกับชุดนี้ จะใช้เฉพาะกลุ่มนั้น; ถ้าไม่มีเลยจะ fallback ใช้ทั้งหมด)
 function studentsInActiveSet() {
-    const all = appState.students || [];
-    const inSet = all.filter(s => s.setId && s.setId === appState.activeSetId);
-    return { list: inSet.length ? inSet : all.filter(hasNoSet), filtered: inSet.length > 0 };
+    return { list: sheetStudents(), filtered: true };
 }
 
 // ตรวจรูปแบบรหัสจากรายชื่อนักเรียนของชุดข้อสอบที่เปิดอยู่
@@ -2511,7 +2520,7 @@ function clearIdRegion() {
             if (setResults().length) { showToast('ชุดนี้มีผลตรวจอยู่ ให้ส่งออกและล้างผลตรวจก่อนลบชุด', 'warning'); return; }
             if (!confirm(`ลบชุด "${appState.examName}" ใช่หรือไม่?`)) return;
             (appState.deletedSets = appState.deletedSets || []).push(appState.activeSetId);
-            appState.students.forEach(x => { if (x.setId === appState.activeSetId) x.setId = ''; });
+            appState.students.forEach(x => removeFromSet(x, appState.activeSetId));
             appState.sets = appState.sets.filter(x => x.id !== appState.activeSetId);
             loadSet(appState.sets[0]);
         }
@@ -2534,24 +2543,32 @@ function clearIdRegion() {
         }
 
         // อัปเดตตัวเลือกใน dropdown ชุดข้อสอบของหน้านักเรียน
+        function getFormSets() {
+            return Array.from(document.querySelectorAll('#input-student-set input:checked')).map(c => c.value);
+        }
+        function setFormSets(ids) {
+            document.querySelectorAll('#input-student-set input').forEach(c => { c.checked = ids.includes(c.value); });
+        }
+
         function populateStudentSetSelects() {
             const sets = appState.sets || [];
             const formSel = document.getElementById('input-student-set');
             const filterSel = document.getElementById('filter-student-set');
 
             if (formSel) {
-                const prev = formSel.value;
-                formSel.innerHTML = '<option value="">ไม่ระบุ (ทุกชุด)</option>';
-                sets.forEach(s => {
-                    const label = (s.id === appState.activeSetId ? appState.examName : s.examName) || 'ไม่ระบุชื่อ';
-                    formSel.add(new Option(label, s.id));
+                const checked = new Set(getFormSets());
+                formSel.innerHTML = '';
+                sets.forEach(x => {
+                    const label = document.createElement('label');
+                    label.className = 'flex items-center gap-2';
+                    label.innerHTML = `<input type="checkbox" value="${escHtml(x.id)}" ${checked.has(x.id) ? 'checked' : ''}><span>${escHtml(getSetNameById(x.id) || 'ไม่ระบุชื่อ')}</span>`;
+                    formSel.appendChild(label);
                 });
-                formSel.value = sets.some(s => s.id === prev) ? prev : '';
             }
 
             if (filterSel) {
                 const prev = filterSel.value;
-                filterSel.innerHTML = '<option value="">ทุกชุดข้อสอบ</option><option value="__none__">ไม่ระบุชุด</option>';
+                filterSel.innerHTML = '<option value="">-</option><option value="__none__">ยังไม่จัดชุด</option>';
                 sets.forEach(s => {
                     const label = (s.id === appState.activeSetId ? appState.examName : s.examName) || 'ไม่ระบุชื่อ';
                     filterSel.add(new Option(label, s.id));
@@ -2560,11 +2577,12 @@ function clearIdRegion() {
             }
         }
 
-        function updateStudentSetInline(studentId, setId) {
+        function updateStudentSetInline(studentId, setId, remove) {
             const stu = findStudentById(studentId);
-            if (!stu) return;
-            stu.setId = setId;
+            if (!stu || !setId) return;
+            (remove ? removeFromSet : addToSet)(stu, setId);
             saveToLocalStorage(false);
+            renderStudentsTable();
             populateStudentDropdowns();
             showToast(`อัปเดตชุดข้อสอบของ ${stu.name} แล้ว`, 'success');
         }
@@ -2860,7 +2878,7 @@ function clearIdRegion() {
             const name = nameInput.value.trim();
             const room = roomInput.value.trim() || '-';
             const no = (document.getElementById('input-student-no')?.value || '').replace(/[^0-9]/g, '');
-            const setId = document.getElementById('input-student-set')?.value || '';
+            const setId = getFormSets().join(',');
 
             if (!isValidStudentId(id)) {
                 showToast('รหัสนักเรียนใช้ได้เฉพาะ A-Z, 0-9 และ - (ยาวไม่เกิน 24 ตัว) เช่น 67001 หรือ KBS-2570-0123', 'warning');
@@ -2901,7 +2919,7 @@ function clearIdRegion() {
                 idInput.value = '';
                 nameInput.value = '';
                 if (document.getElementById('input-student-no')) document.getElementById('input-student-no').value = '';
-                if (document.getElementById('input-student-set')) document.getElementById('input-student-set').value = studentCard && studentCard !== '__none__' ? studentCard : '';
+                setFormSets(studentCard ? [studentCard] : []);
                 showToast(`เพิ่มนักเรียน ${name} (${id}) เรียบร้อยแล้ว`, 'success');
             }
 
@@ -2920,7 +2938,7 @@ function clearIdRegion() {
             document.getElementById('input-student-name').value = stu.name;
             document.getElementById('input-student-room').value = stu.room === '-' ? '' : stu.room;
             document.getElementById('input-student-no').value = stu.no || '';
-            if (document.getElementById('input-student-set')) document.getElementById('input-student-set').value = stu.setId || '';
+            setFormSets(setsOf(stu));
 
             document.getElementById('student-form-title').innerHTML = `
                 <i data-lucide="edit-3" class="w-4 h-4 text-amber-600"></i>
@@ -2940,7 +2958,7 @@ function clearIdRegion() {
             document.getElementById('input-student-name').value = '';
             document.getElementById('input-student-room').value = '';
             document.getElementById('input-student-no').value = '';
-            if (document.getElementById('input-student-set')) document.getElementById('input-student-set').value = '';
+            setFormSets([]);
             document.getElementById('student-form-title').innerHTML = `
                 <i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i>
                 เพิ่มรายชื่อนักเรียน
@@ -3030,7 +3048,7 @@ function clearIdRegion() {
                         existing.name = name;
                         existing.room = room;
                         if (no) existing.no = no;
-                        if (setId) existing.setId = setId;
+                        if (setId) addToSet(existing, setId);
                     } else {
                         appState.students.push({ id, name, room, no, setId });
                     }
@@ -3063,8 +3081,8 @@ function clearIdRegion() {
                     String(s.no || '') === search ||
                     s.name.toLowerCase().includes(search) ||
                     (s.room && s.room.toLowerCase().includes(search)) ||
-                    getSetNameById(s.setId).toLowerCase().includes(search);
-                const matchSet = !setFilter || (setFilter === '__none__' ? hasNoSet(s) : s.setId === setFilter);
+                    setsOf(s).some(id => getSetNameById(id).toLowerCase().includes(search));
+                const matchSet = !setFilter || (setFilter === '__none__' ? hasNoSet(s) : inSet(s, setFilter));
                 return matchText && matchSet && (!room || (s.room || '-') === room);
             });
         }
@@ -3083,12 +3101,11 @@ function clearIdRegion() {
         }
 
         function assignShownToActiveSet() {
-            const list = filteredStudents().filter(s => s.setId !== appState.activeSetId);
+            const list = filteredStudents().filter(s => !inSet(s, appState.activeSetId));
             if (!list.length) { showToast('รายชื่อที่แสดงอยู่ในชุดนี้ครบแล้ว', 'info'); return; }
-            const moved = list.filter(s => !hasNoSet(s)).length;
-            const name = appState.examName || 'ไม่ระบุชื่อ';
-            if (!confirm(`จัด ${list.length} คนที่แสดงอยู่ เข้าชุด "${name}" ใช่หรือไม่?` + (moved ? `\n(${moved} คนจะถูกย้ายออกจากชุดเดิม)` : ''))) return;
-            list.forEach(s => { s.setId = appState.activeSetId; });
+                        const name = appState.examName || 'ไม่ระบุชื่อ';
+            if (!confirm(`จัด ${list.length} คนที่แสดงอยู่ เข้าชุด "${name}" ใช่หรือไม่?`)) return;
+            list.forEach(s => addToSet(s, appState.activeSetId));
             saveToLocalStorage(false);
             renderStudentsTable();
             populateStudentDropdowns();
@@ -3104,12 +3121,58 @@ function clearIdRegion() {
             if (roomSel) roomSel.value = '';
             const isSet = value && value !== '__none__';
             if (isSet && value !== appState.activeSetId) switchSet(value);
-            const formSel = document.getElementById('input-student-set');
-            if (formSel && !editingStudentId) formSel.value = isSet ? value : '';
+            if (!editingStudentId) setFormSets(isSet ? [value] : []);
             renderStudentsTable();
         }
 
         function setStudentView(view) { studentView = view; renderStudentsTable(); }
+
+        // เลือกนักเรียนจากชุดอื่น (หรือที่ยังไม่จัดชุด) เข้าชุดที่เปิดอยู่ โดยยังอยู่ในชุดเดิมด้วย
+        let pickerOpen = false, pickerSet = '';
+        const pickerChecked = new Set();
+        function toggleStudentPicker() { pickerOpen = !pickerOpen; pickerChecked.clear(); renderStudentPicker(); }
+        function renderStudentPicker() {
+            const box = document.getElementById('student-picker'), btn = document.getElementById('btn-pick-students');
+            if (!box || !btn) return;
+            const onSet = !!studentCard && studentCard !== '__none__';
+            if (pickerSet !== studentCard) { pickerSet = studentCard; pickerOpen = false; pickerChecked.clear(); }
+            btn.classList.toggle('hidden', !onSet);
+            btn.textContent = pickerOpen ? 'ปิดรายการเลือก' : 'เพิ่มนักเรียนจากชุดอื่นเข้าชุดนี้';
+            box.classList.toggle('hidden', !onSet || !pickerOpen);
+            if (!onSet || !pickerOpen) { box.innerHTML = ''; return; }
+            const prevFrom = document.getElementById('picker-from')?.value || '';
+            const prevRoom = document.getElementById('picker-room')?.value || '';
+            const outside = appState.students.filter(s => !inSet(s, appState.activeSetId));
+            const froms = [['', 'จากทุกแหล่ง'], ['__none__', 'ยังไม่จัดชุด']].concat((appState.sets || [])
+                .filter(x => x.id !== appState.activeSetId).map(x => [x.id, x.examName || 'ไม่ระบุชื่อ']));
+            const from = froms.some(f => f[0] === prevFrom) ? prevFrom : '';
+            const bySource = outside.filter(s => !from || (from === '__none__' ? hasNoSet(s) : inSet(s, from)));
+            const rooms = Array.from(new Set(bySource.map(s => s.room || '-'))).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
+            const room = rooms.includes(prevRoom) ? prevRoom : '';
+            const shown = bySource.filter(s => !room || (s.room || '-') === room).sort(compareStudents);
+            const picked = shown.filter(s => pickerChecked.has(s.id)).length;
+            const opt = (v, label, sel) => `<option value="${escHtml(v)}" ${v === sel ? 'selected' : ''}>${escHtml(label)}</option>`;
+            const cls = 'text-xs bg-white border border-slate-300 rounded-xl px-2.5 py-1.5';
+            box.innerHTML = `<div class="flex flex-wrap gap-2 items-center">
+                    <select id="picker-from" aria-label="มาจากชุด" class="${cls}">${froms.map(f => opt(f[0], f[1], from)).join('')}</select>
+                    <select id="picker-room" aria-label="ห้อง" class="${cls}">${opt('', 'ทุกห้อง', room)}${rooms.map(r => opt(r, 'ห้อง ' + r, room)).join('')}</select>
+                    <label class="text-xs flex items-center gap-1.5"><input type="checkbox" id="picker-all" ${shown.length && picked === shown.length ? 'checked' : ''}> เลือกทั้งหมดที่แสดง</label>
+                </div>
+                <div class="mt-2 max-h-64 overflow-auto divide-y divide-slate-100 bg-white rounded-xl border border-slate-200">${shown.map(s => `<label class="flex items-center gap-2 px-3 py-2 text-xs">
+                    <input type="checkbox" data-id="${escHtml(s.id)}" ${pickerChecked.has(s.id) ? 'checked' : ''}>
+                    <span class="font-mono font-bold text-indigo-600">${escHtml(s.id)}</span><span class="flex-1">${escHtml(s.name)}</span><span class="text-slate-500">ห้อง ${escHtml(s.room || '-')}</span></label>`).join('') || '<p class="p-3 text-xs text-slate-500">ไม่มีนักเรียนให้เลือกแล้ว</p>'}</div>
+                <button type="button" id="picker-add" class="mt-2 text-xs font-medium bg-indigo-600 text-white px-4 py-2 rounded-xl disabled:opacity-40" ${pickerChecked.size ? '' : 'disabled'}>เพิ่ม ${pickerChecked.size} คนเข้าชุดนี้</button>`;
+            box.querySelector('#picker-from').onchange = box.querySelector('#picker-room').onchange = () => { pickerChecked.clear(); renderStudentPicker(); };
+            box.querySelector('#picker-all').onchange = e => { shown.forEach(s => e.target.checked ? pickerChecked.add(s.id) : pickerChecked.delete(s.id)); renderStudentPicker(); };
+            box.querySelectorAll('input[data-id]').forEach(c => c.onchange = () => { c.checked ? pickerChecked.add(c.dataset.id) : pickerChecked.delete(c.dataset.id); renderStudentPicker(); });
+            box.querySelector('#picker-add').onclick = () => {
+                const list = appState.students.filter(s => pickerChecked.has(s.id));
+                list.forEach(s => addToSet(s, appState.activeSetId));
+                pickerChecked.clear(); pickerOpen = false;
+                saveToLocalStorage(false); renderStudentsTable(); populateStudentDropdowns();
+                showToast(`เพิ่ม ${list.length} คนเข้าชุด "${appState.examName}" แล้ว`, 'success');
+            };
+        }
 
         function renderStudentCards() {
             const box = document.getElementById('student-set-cards');
@@ -3118,10 +3181,9 @@ function clearIdRegion() {
             const cards = (appState.sets || []).map(x => ({
                 value: x.id,
                 name: (x.id === appState.activeSetId ? appState.examName : x.examName) || 'ไม่ระบุชื่อ',
-                list: all.filter(s => s.setId === x.id)
+                list: all.filter(s => inSet(s, x.id))
             }));
             cards.push({ value: '__none__', name: 'ยังไม่จัดชุด', list: all.filter(hasNoSet) });
-            cards.push({ value: '', name: 'นักเรียนทั้งหมด', list: all });
             box.innerHTML = '';
             cards.forEach(c => {
                 const on = studentCard === c.value;
@@ -3150,9 +3212,10 @@ function clearIdRegion() {
             const setSel = document.getElementById('filter-student-set');
             if (setSel) setSel.value = studentCard || '';
             renderStudentCards();
+            renderStudentPicker();
             const filtered = filteredStudents().slice().sort(compareStudents);
             const bulk = document.getElementById('btn-assign-set');
-            if (bulk) bulk.classList.toggle('hidden', !!studentCard && studentCard !== '__none__');
+            if (bulk) bulk.classList.toggle('hidden', studentCard !== '__none__');
             if (bulk) bulk.textContent = `จัดรายชื่อที่แสดง (${filtered.length} คน) เข้าชุด "${appState.examName || 'ไม่ระบุชื่อ'}"`;
 
             if (filtered.length === 0) {
@@ -3175,10 +3238,10 @@ function clearIdRegion() {
                 }
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-50/80 transition-colors';
-                const setOptionsHtml = '<option value="">ทุกชุด</option>' + (appState.sets || []).map(s => {
-                    const label = (s.id === appState.activeSetId ? appState.examName : s.examName) || 'ไม่ระบุชื่อ';
-                    return `<option value="${escHtml(s.id)}" ${stu.setId === s.id ? 'selected' : ''}>${escHtml(label)}</option>`;
-                }).join('');
+                const mine = setsOf(stu);
+                const chips = mine.map(id => `<button type="button" data-id="${escHtml(stu.id)}" data-set="${escHtml(id)}" onclick="updateStudentSetInline(this.dataset.id, this.dataset.set, true)" title="เอาออกจากชุดนี้" class="inline-block text-xs bg-indigo-50 text-indigo-700 rounded-lg px-2 py-0.5 mr-1 mb-1">${escHtml(getSetNameById(id) || 'ไม่ระบุชื่อ')} ✕</button>`).join('') || '<span class="block text-xs text-rose-600 mb-1">ยังไม่จัดชุด (สอบไม่ได้)</span>';
+                const addOptions = (appState.sets || []).filter(x => !mine.includes(x.id)).map(x => `<option value="${escHtml(x.id)}">${escHtml(getSetNameById(x.id) || 'ไม่ระบุชื่อ')}</option>`).join('');
+                const setCell = chips + (addOptions ? `<select data-id="${escHtml(stu.id)}" aria-label="เพิ่มชุดข้อสอบ" onchange="updateStudentSetInline(this.dataset.id, this.value)" class="block text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white max-w-[140px]"><option value="">+ เพิ่มชุด</option>${addOptions}</select>` : '');
                 tr.innerHTML = `
                     <td class="py-2.5 px-3 text-slate-600 font-medium">${escHtml(stu.no || '-')}</td>
                     <td class="py-2.5 px-3 font-mono font-bold text-indigo-600 tracking-wider">${escHtml(stu.id)}</td>
@@ -3187,10 +3250,7 @@ function clearIdRegion() {
                         <span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-lg">${escHtml(stu.room || '-')}</span>
                     </td>
                     <td class="py-2.5 px-3">
-                        <select data-id="${escHtml(stu.id)}" onchange="updateStudentSetInline(this.dataset.id, this.value)"
-                            class="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-[140px]">
-                            ${setOptionsHtml}
-                        </select>
+                        ${setCell}
                     </td>
                     <td class="py-2.5 px-3 text-right space-x-1">
                         <button data-id="${escHtml(stu.id)}" onclick="editStudent(this.dataset.id)" title="แก้ไข" class="text-slate-400 hover:text-indigo-600 p-1 rounded-lg transition-colors">
@@ -3224,13 +3284,7 @@ function clearIdRegion() {
         }
         // รายชื่อให้เลือก/ค้นหาตอนสแกน: ซ่อนคนที่ตรวจชุดอื่นแล้ว (ปิดได้ด้วยช่องติ๊ก)
         function scanCandidateStudents() {
-            const st = studentCheckStatus(), hide = hideOtherSetStudents();
-            let hidden = 0;
-            const list = (appState.students || []).filter(s => {
-                if (hide && st.other.has(normalizeStudentId(s.id))) { hidden++; return false; }
-                return true;
-            });
-            return { list, hidden, st };
+            return { list: sheetStudents(), hidden: 0, st: studentCheckStatus() };
         }
         function populateScanQuickPick() {
             const scanSel = document.getElementById('scanned-student-quick-pick');
@@ -4349,7 +4403,11 @@ function renderAnswerSheetCanvas() {
             const quickPick = document.getElementById('scanned-student-quick-pick');
             const stu = findStudentById(studentId);
 
-            if (stu) {
+            if (stu && !inSet(stu, appState.activeSetId)) {
+                matchBox.className = 'mt-2.5 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800';
+                matchBox.textContent = `${stu.name} ไม่ได้อยู่ในชุดข้อสอบนี้ บันทึกคะแนนไม่ได้`;
+                if (quickPick) quickPick.value = '';
+            } else if (stu) {
                 matchBox.className = 'mt-2.5 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between text-emerald-900';
                 matchBox.innerHTML = `
                     <div class="flex items-center gap-2 font-semibold">
@@ -4763,6 +4821,11 @@ function renderAnswerSheetCanvas() {
 
             const editedId = document.getElementById('scanned-student-id').value.trim() || 'ไม่ระบุ';
             const matchedStudent = findStudentById(editedId);
+
+            if (!canTakeExam(editedId)) {
+                showToast('รหัสนี้ไม่ได้อยู่ในชุดข้อสอบนี้ บันทึกคะแนนไม่ได้ (เพิ่มเข้าชุดที่หน้ารายชื่อนักเรียนก่อน)', 'error');
+                return;
+            }
 
             const record = {
                 id: 'res_' + Date.now(),

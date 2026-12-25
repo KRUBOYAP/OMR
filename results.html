@@ -11,7 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest" defer></script>
-    <link rel="stylesheet" href="omr.css?v=20261228">
+    <link rel="stylesheet" href="omr.css?v=20261229">
 </head>
 <body data-page="results" class="min-h-screen flex flex-col">
 
@@ -151,10 +151,6 @@
                             <span id="att-chips" class="flex flex-wrap gap-1.5"></span>
                         </div>
                         <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-                            <label class="flex items-center gap-1.5 cursor-pointer select-none">
-                                <input type="checkbox" id="att-hide-other" checked onchange="renderAttendance()" class="rounded border-slate-300 text-amber-600">
-                                ไม่นับคนที่ตรวจชุดข้อสอบอื่นไปแล้ว
-                            </label>
                             <span>ใช้ตัวกรองห้องด้านบนร่วมกัน</span>
                             <button onclick="markAllPendingAbsent()" class="ml-auto bg-amber-600 hover:bg-amber-700 text-white font-medium px-3 py-1.5 rounded-lg">บันทึกขาดสอบทั้งหมดที่ยังไม่ได้ตรวจ</button>
                             <button onclick="exportAttendanceCSV()" class="text-indigo-600 hover:text-indigo-800 font-medium">ส่งออก CSV</button>
@@ -233,7 +229,7 @@
     </main>
 
     <!-- Application Logic -->
-    <script src="omr-app.js?v=20261228"></script>
+    <script src="omr-app.js?v=20261229"></script>
 
 </body>
 </html>
