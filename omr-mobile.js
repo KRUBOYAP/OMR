@@ -86,7 +86,7 @@
     // ใส่ชื่อคอลัมน์ให้แต่ละช่อง เพื่อแสดงตารางเป็นการ์ดบนจอเล็ก
     ['results-table-body', 'students-table-body'].forEach(bodyId => {
         const body = document.getElementById(bodyId);
-        if (!body) return;
+        if (!body || !body.closest('table')) return;
         const table = body.closest('table');
         table.classList.add('m-cards');
         const label = () => {
