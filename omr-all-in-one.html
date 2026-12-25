@@ -4522,14 +4522,15 @@ function clearIdRegion() {
                 const _chip = _G.prefix && _G.shift >= 30;
                 tx(_G.prefix && !_chip ? `รหัส ${_G.prefix}${'#'.repeat(_G.digits)} · ฝนให้เต็มวง` : 'รหัสนักเรียน · ฝนให้เต็มวง', _bx0 + _bw / 2, _by0 + 15, 'bold 11.5px Prompt, sans-serif', 'center', _bw - 10, '#ffffff');
                 if (_chip) tx(_G.prefix, _bx0 + 5, _L.startY - 13, 'bold 11px monospace', 'left', _G.shift + 14, INK);
+                coords.studentIdBubbles.forEach((colB, ci) => {
+                    const top = Math.max(colB[0].y - 11, _L.startY - 8);  // ไม่ให้ทับช่องสี่เหลี่ยม
+                    if (ci % 2 === 0) { ctx.fillStyle = TINT; rr(colB[0].x - 12, top, 24, colB[9].y + 11 - top, 8); ctx.fill(); }
+                });
                 for (let col = 0; col < _G.digits; col++) {
                     const bx = _G.startX + col * _L.colGap - 11;
                     card(bx, _L.startY - 27, 22, 17, 3, '#ffffff', INK, 1);
                     if (_fid && _fid[col]) tx(_fid[col], bx + 11, _L.startY - 14, 'bold 12px Inter, sans-serif', 'center', 0, INK);
                 }
-                coords.studentIdBubbles.forEach((colB, ci) => {
-                    if (ci % 2 === 0) { ctx.fillStyle = TINT; rr(colB[0].x - 12, colB[0].y - 11, 24, colB[9].y - colB[0].y + 22, 8); ctx.fill(); }
-                });
                 const _fid2 = idDigitString(filledStudentId);
                 for (let col = 0; col < coords.studentIdBubbles.length; col++) {
                     for (let num = 0; num <= 9; num++) {
