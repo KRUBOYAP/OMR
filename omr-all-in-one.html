@@ -6261,6 +6261,7 @@ function renderResultsTable() {
     function stop() {
         if (!session) return;
         clearTimeout(session.timer);
+        if (session.cancelPreview) session.cancelPreview();
         if (session.stream) session.stream.getTracks().forEach(t => t.stop());
         if (session.audio) session.audio.close().catch(() => {});
         session.box.remove();
@@ -6279,6 +6280,46 @@ function renderResultsTable() {
         return _camRot ? rotateCanvasBy(c, _camRot) : c;
     }
 
+    const MODE_KEY = 'omr_auto_show';
+    function loadShow() { try { return localStorage.getItem(MODE_KEY) !== '0'; } catch (e) { return true; } }
+    function saveShow(v) { try { localStorage.setItem(MODE_KEY, v ? '1' : '0'); } catch (e) {} }
+
+    // แสดงภาพที่มีรอยตรวจ: คืน true = บันทึก, false = ไม่บันทึก (ปิดกล้องระหว่างนี้ = ไม่บันทึก)
+    function preview(s, canSave) {
+        return new Promise(resolve => {
+            const src = document.getElementById('scanner-result-canvas');
+            const panel = document.createElement('div');
+            panel.id = 'auto-preview';
+            panel.style.cssText = 'position:absolute;inset:0;background:#000;display:flex;flex-direction:column;gap:8px;padding:8px';
+            const img = document.createElement('canvas');
+            img.width = src.width; img.height = src.height;
+            img.getContext('2d').drawImage(src, 0, 0);
+            img.style.cssText = 'flex:1;min-height:0;width:100%;object-fit:contain';
+            const bar = document.createElement('div');
+            bar.style.cssText = 'display:flex;gap:8px';
+            panel.append(img, bar);
+            let left = 4, timer;
+            const done = v => { clearInterval(timer); s.cancelPreview = null; panel.remove(); resolve(v); };
+            const button = (color, value) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.style.cssText = 'flex:1;padding:14px;border-radius:12px;font-weight:700;color:#fff;background:' + color;
+                b.onclick = () => done(value);
+                bar.appendChild(b);
+                return b;
+            };
+            if (canSave) button('#b91c1c', false).textContent = 'ไม่บันทึก';
+            const go = button(canSave ? '#047857' : '#475569', canSave);
+            const label = () => { go.textContent = `${canSave ? 'บันทึก' : 'ต่อไป'} (${left})`; };
+            label();
+            timer = setInterval(() => { if (--left <= 0) done(canSave); else label(); }, 1000);
+            // แตะภาพเพื่อหยุดนับเวลา จะได้ดูรอยตรวจได้นานตามต้องการ
+            img.onclick = () => { clearInterval(timer); go.textContent = canSave ? 'บันทึก' : 'ต่อไป'; };
+            s.cancelPreview = () => done(false);
+            s.box.querySelector('#auto-stage').appendChild(panel);
+        });
+    }
+
     // อ่านแผ่นที่นิ่งแล้ว และบันทึกเฉพาะกรณีที่ไม่มีข้อสงสัย
     async function grade(s, frame) {
         currentScanData = null;
@@ -6287,18 +6328,28 @@ function renderResultsTable() {
         if (session !== s) return;
         const scan = currentScanData;
         const id = document.getElementById('scanned-student-id').value.trim();
-        const hold = msg => { beep(false); say(msg, '#b45309'); };
+        const hold = async msg => {
+            beep(false); say(msg, '#b45309');
+            if (s.show && scan) await preview(s, false);
+        };
         if (!scan || scan.lowConfidence) return hold('อ่านภาพไม่ชัด ยกกระดาษออกแล้ววางใหม่');
         if (scan.absent || scan.cancelled) return hold('มีการฝนขาดสอบ/ยกเลิก: กด "ปิด" แล้วยืนยันเอง');
         const stu = findStudentById(id);
         if (!id || id.includes('?') || !canTakeExam(id)) return hold(`รหัส ${id || '-'} อ่านไม่ได้หรือไม่อยู่ในชุดนี้ ยังไม่บันทึก`);
         const name = stu ? stu.name : id;
         if (setResults().some(r => normalizeStudentId(r.studentId) === normalizeStudentId(id))) return hold(`${name} บันทึกไว้แล้ว ไม่บันทึกซ้ำ`);
+        if (s.show) {
+            beep(true);
+            say(`${name}  ${scan.totalScore}/${scan.maxScore} คะแนน · ตรวจดูรอยตรวจ`, '#3730a3');
+            const ok = await preview(s, true);
+            if (session !== s) return;
+            if (!ok) return say(`ไม่ได้บันทึก ${name} · ยกกระดาษออกแล้ววางใหม่เพื่ออ่านอีกครั้ง`, '#b45309');
+        }
         const before = appState.results.length;
         window.saveCurrentScanResult();
         if (appState.results.length === before) return hold('บันทึกไม่สำเร็จ กด "ปิด" แล้วตรวจสอบ');
         s.count++;
-        beep(true);
+        if (!s.show) beep(true);
         say(`✓ ${name}  ${scan.totalScore}/${scan.maxScore} คะแนน · เปลี่ยนแผ่นได้เลย`, '#047857');
         s.box.querySelector('#auto-count').textContent = `บันทึกแล้ว ${s.count} แผ่น`;
     }
@@ -6341,6 +6392,9 @@ function renderResultsTable() {
         const box = document.createElement('div');
         box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;color:#fff;display:flex;flex-direction:column';
         box.innerHTML = '<p id="auto-count" style="text-align:center;font-size:13px;padding:8px">บันทึกแล้ว 0 แผ่น</p>'
+            + '<div role="group" aria-label="โหมดตรวจ" style="display:flex;gap:6px;padding:0 12px 8px">'
+            + '<button type="button" data-show="1" style="flex:1;padding:10px;border-radius:10px;font-size:13px">โชว์ผลตรวจก่อน</button>'
+            + '<button type="button" data-show="0" style="flex:1;padding:10px;border-radius:10px;font-size:13px">ไม่โชว์ (บันทึกทันที)</button></div>'
             + '<div id="auto-stage" style="flex:1;min-height:0;position:relative;overflow:hidden"><video autoplay playsinline muted style="position:absolute;top:50%;left:50%;object-fit:contain"></video></div>'
             + '<p id="auto-status" role="status" style="text-align:center;font-weight:700;padding:14px">กำลังเปิดกล้อง...</p>'
             + '<div style="display:flex;gap:12px;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px))">'
@@ -6348,6 +6402,17 @@ function renderResultsTable() {
             + '<button type="button" id="auto-rotate" style="padding:14px 20px;border-radius:12px;background:#334155">⟳ หมุน</button></div>';
         document.body.appendChild(box);
         const s = session = { box, video: box.querySelector('video'), last: '', done: null, misses: 0, count: 0 };
+        const setMode = show => {
+            s.show = show;
+            box.querySelectorAll('[data-show]').forEach(b => {
+                const on = (b.dataset.show === '1') === show;
+                b.setAttribute('aria-pressed', on);
+                b.style.background = on ? '#4f46e5' : '#1e293b';
+            });
+        };
+        box.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => { saveShow(b.dataset.show === '1'); setMode(b.dataset.show === '1'); }; });
+        box.querySelectorAll('button').forEach(b => { b.style.color = '#fff'; });
+        setMode(loadShow());
         try { s.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
         const rotate = () => {
             const st = box.querySelector('#auto-stage'), swap = _camRot % 180 !== 0;
