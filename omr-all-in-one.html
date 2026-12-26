@@ -4588,7 +4588,8 @@ function clearIdRegion() {
                 if (value) tx(String(value), x + 9, y + h - 8, mono ? 'bold 14px monospace' : '600 14px Prompt, sans-serif', 'left', w - 18, INK);
                 else hl(x + 9, x + w - 9, y + h - 8, LINE, 0.9, [2, 3]);
             };
-            field(85, 122, 395, 44, 'ชื่อ - นามสกุล', S ? S.name : '');
+            field(85, 122, 222, 44, 'ชื่อ - นามสกุล', S ? S.name : '');
+            field(313, 122, 167, 44, 'ลงชื่อ ผู้เข้าสอบ', '');
             field(85, 172, 140, 44, 'ชั้น / ห้อง', S ? (S.room || '-') : '');
             field(231, 172, 76, 44, 'เลขที่', S ? (S.no || '-') : '');
             field(313, 172, 167, 44, 'รหัสนักเรียน', S ? S.id : '', true);
