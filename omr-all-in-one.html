@@ -4576,20 +4576,23 @@ function clearIdRegion() {
                 tx('กรรมการคุมสอบ  กรณีขาดสอบ', abx + 10, aby + 13, 'bold 11.5px Prompt, sans-serif', 'left', A.x - 14 - (abx + 10), INK);
                 tx('(ใช้ดินสอ 2B เท่านั้น)', abx + 10, aby + 24, '7.5px Prompt, sans-serif', 'left', A.x - 14 - (abx + 10), MUTED);
                 hl(abx + 10, abx + abw - 10, aby + 42, MUTED, 0.9, [2, 2]);
-                tx('ลายมือชื่อกรรมการคุมสอบ', abx + abw / 2, aby + 50, '7px Prompt, sans-serif', 'center', abw - 20, MUTED);
+                tx('(ลายมือชื่อกรรมการคุมสอบ)', abx + abw / 2, aby + 50, '7.5px Prompt, sans-serif', 'center', abw - 20, MUTED);
                 ring(A, filledAbsent, INK, 1.6);
             }
 
             // 5. ข้อมูลผู้สอบ
             const S = resolvedStudent;
-            const field = (x, y, w, h, label, value, mono) => {
+            const field = (x, y, w, h, label, value, mono, lift = 0) => {
                 card(x, y, w, h, 6, '#ffffff', MUTED, 1);
                 tx(label, x + 9, y + 12, '600 8.5px Prompt, sans-serif', 'left', w - 16, MUTED);
-                if (value) tx(String(value), x + 9, y + h - 8, mono ? 'bold 14px monospace' : '600 14px Prompt, sans-serif', 'left', w - 18, INK);
-                else hl(x + 9, x + w - 9, y + h - 8, LINE, 0.9, [2, 3]);
+                if (value) tx(String(value), x + 9, y + h - 8 - lift, mono ? 'bold 14px monospace' : '600 14px Prompt, sans-serif', 'left', w - 18, INK);
+                else hl(x + 9, x + w - 9, y + h - 8 - lift, LINE, 0.9, [2, 3]);
             };
-            field(85, 122, 222, 44, 'ชื่อ - นามสกุล', S ? S.name : '');
-            field(313, 122, 167, 44, 'ลงชื่อ ผู้เข้าสอบ', '');
+            field(85, 122, 222, 44, 'ชื่อ - นามสกุล', S ? S.name : '', false, 4);
+            card(313, 122, 167, 44, 6, '#ffffff', MUTED, 1);
+            tx('ลงชื่อ ผู้เข้าสอบ', 322, 134, '600 8.5px Prompt, sans-serif', 'left', 151, MUTED);
+            hl(322, 471, 154, LINE, 0.9, [2, 3]);
+            tx('(ลายมือชื่อผู้เข้าสอบ)', 396.5, 162, '7.5px Prompt, sans-serif', 'center', 151, MUTED);
             field(85, 172, 140, 44, 'ชั้น / ห้อง', S ? (S.room || '-') : '');
             field(231, 172, 76, 44, 'เลขที่', S ? (S.no || '-') : '');
             field(313, 172, 167, 44, 'รหัสนักเรียน', S ? S.id : '', true);
@@ -4598,7 +4601,8 @@ function clearIdRegion() {
             [['ลงชื่อ กรรมการคุมสอบคนที่ 1', 85], ['ลงชื่อ กรรมการคุมสอบคนที่ 2', 286]].forEach(([label, bx]) => {
                 card(bx, 266, 194, 44, 6, '#ffffff', MUTED, 1);
                 tx(label, bx + 9, 278, '600 8.5px Prompt, sans-serif', 'left', 176, MUTED);
-                hl(bx + 9, bx + 185, 301, LINE, 0.9, [2, 3]);
+                hl(bx + 9, bx + 185, 298, LINE, 0.9, [2, 3]);
+                tx('(ลายมือชื่อกรรมการคุมสอบ)', bx + 97, 306, '7.5px Prompt, sans-serif', 'center', 176, MUTED);
             });
 
             // 6. รหัสนักเรียน
